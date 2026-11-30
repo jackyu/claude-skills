@@ -106,7 +106,14 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 
 ## Step 3：逐條跑
 
-一條一條來，每條跑完立刻寫回清單（見 Step 4），不要全部跑完才寫。
+一條一條來，每條跑完立刻寫回清單（見 Step 4），不要全部跑完才寫：中途斷網或被打斷時，已驗的結果還留著。
+
+**失敗即停**：驗收是要找出要回實作修的地方，找到第一個就夠了，後面的條目和回歸跑了也要重來。
+- 某條判成 `未過` → 停在這裡：後面的條目不跑（結果維持原樣），跳過 Step 5、6，直接到 Step 7 回報
+- launch／doctor 起不來、drive 本身報錯（不是斷言不符）→ 一樣停，回報錯誤訊息。不在驗收途中改 `verify-admin`／`verify-client` 的腳本，那是另一件事，回報給使用者決定
+- 這一輪自己寫的臨時 journey 寫錯（定位找不到、mock 少了端點）可以修一次重跑；第二次還失敗就照實記結果、停下
+- `受阻`（缺環境、等外部依賴）不算失敗，繼續下一條
+- 判定只看 drive／jest／`run-batch.sh` 印出的摘要；過了就不再用 ls、cat、grep 逐一確認檔案，失敗時才讀 log
 
 ### 截圖：admin
 
@@ -145,7 +152,7 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 2. 跑測試檔（路徑相對於 `apps/<app>`）：`cd <wt> && pnpm --filter <app> exec jest --runTestsByPath '<路徑>'`
    - 用 `--runTestsByPath`，路徑裡的 `(…)`、`[…]` 才不會被當成 regex；用 `exec jest`，因為 `pnpm test -- …` 會把 `--` 原樣傳給 jest，後面的參數全被當成 pattern
    - Vitest 專案改用 `exec vitest run '<路徑>'`；先看 `apps/<app>/package.json` 用哪個
-   - 輸出存到 `<證據目錄>/<測試檔名去掉 .test.tsx 之類的副檔名>-test-after.txt`（例：`ManualFilingTable-test-after.txt`）。好幾條 AC 共用同一個測試檔時只跑一次，結果都指向同一份輸出
+   - 輸出存到 `<證據目錄>/<測試檔名去掉 .test.tsx 之類的副檔名>-test-after.txt`（例：`ManualFilingTable-test-after.txt`）。好幾條 AC 共用同一個測試檔時只跑一次，結果都指向同一份輸出。這一輪所有測試類條目要跑的測試檔，一次用 `--runTestsByPath <路徑1> <路徑2> …` 跑完，再逐條對輸出判定，不要一條跑一次
 3. 這條指定的那幾個測試通過才算這項過
 
 ### 指令輸出
@@ -191,7 +198,7 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 - 證據路徑一律相對於 `<main>`
 - 這一輪有拍 After 截圖的條目，結果最後一段寫 `拍攝於 <cd <wt> && git rev-parse HEAD>`；Step 0 第 6 點判斷 `<wt>` 有未提交改動時寫成 `拍攝於 <SHA>（有未提交改動）`。只重跑測試或指令、沒重拍截圖的條目，沿用原本的 `拍攝於`
 - 任何一條的結果變了，`整體回歸` 改回 `未跑`
-- 用 Edit 改 `- 結果：` 那一行。每條的結果行常常長得一樣，old_string 要連同上一行 `- 來源：…` 一起帶上才唯一。改完 Read 回來確認
+- 用 Edit 改 `- 結果：` 那一行。每條的結果行常常長得一樣，old_string 要連同上一行 `- 來源：…` 一起帶上才唯一。Edit 失敗會報錯，所以每條不用 Read 回來；Step 7 收尾前用一次 `grep -n '^- 結果：\|^- 回歸入庫：\|^- 整體回歸：\|^- 回歸名單：' <清單>` 一起核對
 - 新的結果跟原本一字不差就不用改，也不算「結果變了」
 
 ## Step 5：回歸入庫
@@ -218,7 +225,10 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 - admin：`--journeys` 選到的 `~/.claude/skills/verify-admin/journeys/<名稱>.json` 每一份各跑一次，`--port` 換成 After 的。選到的 journey 對應的 features 檔若有標成「預期失敗」的變體（例：`--role sales` 驗無權限），也一起跑，照它寫的指令跑，結果符合它寫的預期就算過
 - client：`--journeys` 選到的 `~/.claude/skills/verify-client/features/<名稱>.md`，每份 Driving 段落的每條指令各跑一次（`--port` 換成 After 的）
 - 候選清單：admin、client 分開列出全部名稱；這份驗收清單 `回歸` 欄提到的 feature，以及這一輪 Step 5 寫進去的 journey，標成「建議」
-- 開跑前跑一次 `uptime` 記下 load average。next dev 每個路由第一次被打才編譯，負載高時第一條打到新路由的 journey 可能逾時：紅在逾時（`page.goto`、等待文字或元素逾時）的 journey，全部跑完後單獨重跑一次；重跑過了算通過，在通過那行最後加一欄 `｜<名稱> 首跑逾時、重跑過，load <數字>`。紅在斷言不符、或重跑仍逾時，就算未過，不再重跑第二次
+- **一律用 `run-batch.sh` 一次跑完**，不要自己寫迴圈或 runner：把每條 journey／指令寫成 `<證據目錄>/regression.tsv`（一行「名稱<TAB>指令」，`--port` 換成 After 的），在 `<wt>` 跑 `cd <wt> && ~/.claude/skills/verify-acceptance/scripts/run-batch.sh <證據目錄>/regression.tsv <證據目錄>/runs/regression`（前景、timeout 600000）。它會印 load average、每條一行 PASS／FAIL，最後一行是結果
+  - 逾時的那一條它會自己重跑一次（next dev 第一次編譯路由、負載高時常見），重跑過的那行會標「首跑逾時、重跑過」，照抄進通過那行最後一欄 `｜<名稱> 首跑逾時、重跑過，load <數字>`
+  - 斷言不符、或重跑仍逾時 → 它會停下，後面的不跑。只讀它印出的那份 log 判斷原因，不要整批重跑
+  - exit 3（累計超過 480 秒）→ 照最後一行的 `--from <序號>` 另開一次前景 Bash 接著跑，名單和 log 目錄不變
 - 全過 → `- 整體回歸：通過｜<ISO 時間>｜<cd <wt> && git rev-parse HEAD>｜<N> 條 journey`，下一行寫 `- 回歸名單：<這輪跑的名稱,...>`（沒有這行就新增，有就換掉）
   - **同一個 SHA 補跑**：跑之前清單已經是 `通過`、記的 SHA 等於這輪的 HEAD，這輪又全過 → 名單寫成舊名單和這輪的聯集，`<N>` 是聯集的份數，時間寫這輪的。不另外在數字後面加說明文字
 - 跑完但沒全過 → `回歸名單` 一樣換成這輪跑的名單，方便修好後原樣重跑
