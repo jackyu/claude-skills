@@ -126,6 +126,15 @@ describe('parseAcceptance: format.md 的 #901 範例', () => {
   })
 })
 
+describe('parseAcceptance: 不拍 Before 的改動', () => {
+  test('改動前寫「不拍 Before：…」時不用補 Before，其他會改變的行為照樣要補', () => {
+    const text = '### AC-1 文案改了\n- 改動前：不拍 Before：按鈕寫「送出」\n- 結果：待驗\n### AC-2 行為改了\n- 改動前：點了沒反應\n- 結果：待驗\n'
+    const summary = parseAcceptance(text)
+    expect(summary.items[0]?.needsBefore).toBe(false)
+    expect(summary.items[1]?.needsBefore).toBe(true)
+  })
+})
+
 describe('parseAcceptance: AC 標題解析', () => {
   test('兩位數字的 id（AC-10）不會被截成 AC-1', () => {
     const text = '### AC-10 兩位數 id\n- 結果：待驗\n'

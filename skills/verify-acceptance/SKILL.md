@@ -83,7 +83,7 @@ background: false
 
 ### Before（有 `needsBefore` 的條目才做；`--regression-only` 不做）
 
-`needsBefore`＝`改動前` 不是 `無（新功能）`、也不是 `同預期` 開頭。整份清單沒有這種條目就整段跳過。
+`needsBefore`＝`改動前` 不是 `無（新功能）`、也不是 `同預期` 或 `不拍 Before` 開頭。整份清單沒有這種條目就整段跳過。
 
 Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-baseline`，切到 `<baseSha>`：
 

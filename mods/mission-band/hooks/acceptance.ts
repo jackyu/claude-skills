@@ -34,6 +34,7 @@ const DEFERRABLE_VALUE: AcceptanceDeferrability = '可後補'
 
 const NO_CHANGE_BEFORE_VALUE = '無（新功能）'
 const SAME_AS_EXPECTED_PREFIX = '同預期'
+const NO_BEFORE_SHOT_PREFIX = '不拍 Before'
 const REGRESSION_YES_PREFIX = '是'
 const REGRESSION_DONE_WORD = '已寫'
 
@@ -117,11 +118,11 @@ function parseRawItems(text: string): RawAcceptanceItem[] {
   return items
 }
 
-/** 改動前既不是「無（新功能）」也不是「同預期」開頭，才需要補 Before 證據；缺這欄（例如已刪除的條目）也不需要。 */
+/** 改動前不是「無（新功能）」、也不是「同預期」或「不拍 Before」開頭，才需要補 Before 證據；缺這欄（例如已刪除的條目）也不需要。 */
 function computeNeedsBefore(beforeValue: string | undefined): boolean {
   if (beforeValue === undefined) return false
   if (beforeValue === NO_CHANGE_BEFORE_VALUE) return false
-  return !beforeValue.startsWith(SAME_AS_EXPECTED_PREFIX)
+  return !beforeValue.startsWith(SAME_AS_EXPECTED_PREFIX) && !beforeValue.startsWith(NO_BEFORE_SHOT_PREFIX)
 }
 
 function toAcceptanceItem(raw: RawAcceptanceItem): AcceptanceItem {
