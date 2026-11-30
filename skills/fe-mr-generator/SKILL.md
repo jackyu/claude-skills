@@ -75,8 +75,8 @@ pr 的段落順序是 Summary → Evidence → Merge Danger；這個 skill 刻�
     - `受阻` 且這條的 `驗不了時` 是 `可後補｜<X>`：寫 `AC-n 後補（不擋合併）：<X>`（取「驗不了時」欄裡等什麼那段，不是結果欄的受阻原因）；已經拿到的證據（例：After 截圖、紅→綠的測試）照樣列在下面。「後補」跟「待補」不一樣：待補會擋合併，後補不擋
     - `未過`、`待驗`、`待重驗`，或 `受阻` 且 `驗不了時` 是 `必須驗過`／缺漏：寫 `AC-n 待補：<原因>`，不要寫成通過。原因改寫成白話的功能描述（不貼函式名、路徑、指令）；已經拿到的證據照樣列在下面
     - 結果裡的 `拍攝於 <SHA>` 那段不放進表格格子。SHA 跟 HEAD 不同時，/push 會傳來沿用理由：在表格下面寫一行「AC-n 的截圖拍在 <SHA 前 9 碼>，<沿用理由>」。沒傳理由就寫成 `AC-n 待補：截圖拍在舊版本，沒確認能不能沿用`
-    - 品質關卡（lint、type-check、test、build）不是 AC：/push 傳了 `summary.txt` 就在 Evidence 最後加一行「品質關卡：<每道 exit code>｜<各套件 jest 摘要>（HEAD <SHA 前 9 碼>）」，數字照抄 `summary.txt`
-    - 整體回歸是 `通過` 就在最後加一行 `整體回歸：<N> 條 journey 通過（<SHA 前 9 碼>）`
+    - 品質關卡（lint、type-check、test、build）不是 AC：/push 傳了 `summary.txt` 就在 Evidence 最後加一行「品質關卡：…」；整體回歸是 `通過` 就再加一行「整體回歸：…」。這兩行一律照 `python3 -I ~/.claude/scripts/gitlab/_evidence_sync.py render --acceptance <清單> --summary <summary.txt>` 印出的字串逐字貼上，不自己改寫；之後 rebase 或補跑回歸只差這兩行時，`mr-evidence-sync.sh` 會用同一個格式原地換掉
+    - 關卡有非 0、但重跑全綠時，在「品質關卡：」那行下面另起一段寫失敗說明（哪個檔、為什麼判成負載），這段 `mr-evidence-sync.sh` 不會動
     - /push 傳來「使用者已跳過整體回歸」（mission-band 的 `verify-acceptance/overall` 已跳過）時，寫 `整體回歸：已跳過（<SHA 前 9 碼>）：<N> 條通過、<M> 條失敗，<失敗原因一句白話>`，數字和原因照清單的整體回歸那行；清單沒有跑過的紀錄就寫 `整體回歸：已跳過，沒有跑`。「已跳過」是使用者裁定不擋合併，跟待補不同
     - 其他狀態寫 `整體回歸：待補`
     - 截圖是主 checkout 的本機檔案，MR 上要看得到得先上傳（`~/.claude/scripts/gitlab/mr-upload-evidence.sh`）。這個 skill 不上傳：先用 inline code 寫證據檔路徑、標「待上傳」，提醒使用者或 /push 處理。這是下面「不寫路徑」規則的例外，上傳換成圖片後路徑就不見了

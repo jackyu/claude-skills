@@ -29,6 +29,7 @@
 <!-- acceptance:meta {"key":"901","mission":"1024-#901","branch":"feat_notice_read_state","spec":"spec-901-notice-read-state.md","specMtime":"2026-10-24T02:10:05.000Z","app":"admin","branchType":"feat"} -->
 
 - 整體回歸：未跑
+- 回歸名單：notice-list,notice-list-read-state
 
 ## 不在範圍
 
@@ -101,6 +102,8 @@
 | `受阻｜<原因>` | 例：沒有 `.env` 起不了 app |
 
 **失效**：寫入方改了任何一條 AC 的結果，或新增、刪除了 AC，就把整體回歸改回 `未跑`。讀取方用 meta `branch` 拿得到功能分支 HEAD 時，HEAD 跟記錄的 SHA 不同也當成 `未跑`。
+
+**回歸名單**：選用的一行 `- 回歸名單：<名稱,...>`，緊接在 `- 整體回歸：` 那行下面，寫法跟 `/verify-acceptance --journeys` 的參數一樣（可以整串貼回去）。只有 verify-acceptance 寫它：每次跑完整體回歸就寫成這次實際跑的名單，同一個 SHA 補跑時寫成兩次的聯集。整體回歸改回 `未跑` 時這行不動，名單在 rebase 之後照樣能用。
 
 ## 不在範圍
 

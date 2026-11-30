@@ -10,16 +10,16 @@ background: false
 
 清單格式以 `~/.claude/skills/_shared/acceptance/format.md` 為準，先讀它。這個 skill 只寫清單的 `結果`、`回歸入庫`、`整體回歸`、meta 的 `branch`，其他欄位是 `/to-acceptance` 的，不要改。
 
-**用法**：`/verify-acceptance [key] [--all] [--only AC-1,AC-3] [--no-regression] [--regression-only] [--journeys <名稱,...>] [--branch <分支>] [--target <分支>] [--spec-ok]`
+**用法**：`/verify-acceptance [key] [--all] [--only AC-1,AC-3] [--no-regression] [--regression-only] [--journeys <名稱,...>] [--branch <分支>] [--target <分支>] [--spec-ok] [--rebase-ok]`
 
 **這個 skill 在 subagent 裡跑**（frontmatter `context: fork`）：驗收要起 app、讀大量輸出，放在主對話會讓之後每一次呼叫都重讀這些內容。subagent 中途問不了使用者，所以遇到要使用者決定的地方，一律停下來把問題寫進回報、結束這一輪，使用者回答後帶對應的旗標重跑。Step 7 的回報是主對話唯一看得到的內容，要能單獨讀懂。
 
 - 預設只跑結果是 `待驗`、`未過`、`受阻`、`待重驗` 的條目；`--all` 連 `通過` 的也重跑；`--only` 只跑指定的
 - 逐條跑完後接著做回歸入庫（Step 5）和整體回歸（Step 6）；`--no-regression` 跳過這兩步
 - `--regression-only` 只跑整體回歸、重記 SHA：rebase 之後條目不用重驗時用。跳過 Step 1、3、4、5 和 Before，條目結果沿用上一輪。跟 `--all`、`--only`、`--no-regression` 一起給就停下來回報「`--regression-only` 不能跟 <旗標> 一起用」，結束
-- `--journeys <名稱,...>` 指定 Step 6 整體回歸要跑哪些。admin 寫 `~/.claude/skills/verify-admin/journeys/` 底下的檔名、不帶 `.json`（例：`case-status-panel`）。client 寫 `~/.claude/skills/verify-client/features/` 底下的檔名、不帶 `.md`，選了一份 feature 就跑它 Driving 段落的每一條指令。逗號分隔，`all` 代表全部。同一個名稱在 admin、client 都有時，要加前綴 `admin:`／`client:`，沒加就停下回報，結束。名稱找不到就停下回報「找不到 journey：<名稱>」並列出候選清單，結束。跟 `--no-regression` 一起給就停下回報「`--journeys` 不能跟 `--no-regression` 一起用」，結束
+- `--journeys <名稱,...>` 指定 Step 6 整體回歸要跑哪些。admin 寫 `~/.claude/skills/verify-admin/journeys/` 底下的檔名、不帶 `.json`（例：`case-status-panel`）。client 寫 `~/.claude/skills/verify-client/features/` 底下的檔名、不帶 `.md`，選了一份 feature 就跑它 Driving 段落的每一條指令。逗號分隔，`all` 代表全部。同一個名稱在 admin、client 都有時，要加前綴 `admin:`／`client:`，沒加就停下回報，結束。名稱找不到就停下回報「找不到 journey：<名稱>」並列出候選清單，結束。跟 `--no-regression` 一起給就停下回報「`--journeys` 不能跟 `--no-regression` 一起用」，結束。沒給 `--journeys`、清單有 `- 回歸名單：` 那行時，就沿用那份名單（format.md「回歸名單」）
 - 不 commit、不 push。驗收過程發現程式要改，回報給使用者，回實作階段修
-- `--branch`、`--target`、`--spec-ok` 是回答停下來的問題用的，見 Step 0 第 3～5 點
+- `--branch`、`--target`、`--spec-ok`、`--rebase-ok` 是回答停下來的問題用的，見 Step 0 第 3～5、7 點
 - verify-admin／verify-client 放在使用者層 `~/.claude/skills/verify-{admin,client}/`，不在 repo 裡：drive 腳本、journey、情境、feature 檔都在那裡讀寫，不跟功能進 MR
 - 條目全過、`<wt>` 沒有未提交改動、也給了 `--journeys` 時，同一輪就會跑完整體回歸；`<wt>` 有未提交改動就跳過整體回歸，請使用者 commit 後再跑一次，記下的 SHA 才是最後要進 MR 的那一個。條目都已經過、只差整體回歸時，可以改用 `--regression-only`
 
@@ -40,17 +40,19 @@ background: false
    - 其他 → `origin/<預設分支>`
    - `cd <wt> && git fetch origin`，算出分岔點 `<baseSha>`＝`git merge-base HEAD <baseRef>`。之後所有 diff 都用 `<baseSha>...HEAD`，Before 也跑在 `<baseSha>`
    - `git rev-list --count HEAD..<baseRef>` 大於 0 → 提醒「分支落後 N 個 commit，建議先 rebase」，不擋（Before 用分岔點，不會混到別人的改動）
+   - 落後時再跑 `git merge-tree --write-tree <baseRef> HEAD > /dev/null; echo "exit=$?"`：exit 1 代表跟 `<baseRef>` 有衝突，合併前一定要 rebase、SHA 一定會變，記成 `needsRebase`（第 7 點和 Step 6 會用）。只落後、沒衝突不算，照現況推也行
 5. **規格改過沒有**：meta `spec` 不是 null 時，spec 檔現在的 mtime（取到整秒）比 `specMtime` 新 → 沒有 `--spec-ok` 就停下來，回報「規格改過，清單可能沒跟上：先跑 /to-acceptance 更新；確定不用更新就加 `--spec-ok` 重跑」，結束
 6. **分支狀態**：
    - `~/.claude/skills/verify-admin/scripts/launch.sh`（client 換成 `verify-client`）不存在 → 截圖類先記成 `受阻｜使用者層沒有 verify-<app> skill`。`--regression-only` 不改條目，改寫 `整體回歸：受阻｜使用者層沒有 verify-<app> skill` 後結束
    - 未提交改動：`git status --porcelain --untracked-files=no` 有東西，或 `git status --porcelain -- apps packages` 有未追蹤檔 → 提醒驗收跑的是含未提交改動的版本
-7. **`--regression-only` 開跑前先擋三種情況**，都是停下來回報、結束，不起 app：
+7. **`--regression-only` 開跑前先擋四種情況**，都是停下來回報、結束，不起 app：
    - 第 6 點判斷 `<wt>` 有未提交改動 →「有未提交改動，SHA 記了也對不上實際跑的程式碼：請先 commit 再重跑」
    - 有條目結果不是 `通過`（`受阻` 而且 `驗不了時` 是 `可後補` 的不算），或有條目是 `回歸入庫：待寫` →「還有 AC-n 沒驗完或回歸沒入庫，先用預設模式跑」
-   - 沒給 `--journeys` →「請用 `--journeys` 指定要跑的回歸」，並附候選清單（格式見 Step 6）
+   - 沒給 `--journeys`、清單也沒有 `回歸名單` →「請用 `--journeys` 指定要跑的回歸」，並附候選清單（格式見 Step 6）
+   - `needsRebase` 而且沒有 `--rebase-ok` →「分支跟 <baseRef> 有衝突，rebase 後 SHA 會變、這輪回歸會作廢：先 rebase 再跑；確定要先跑就加 `--rebase-ok`」
 8. **`.env` 先檢查**：依 meta `app`（`both` 就兩個都看），`<wt>/apps/<app>/.env` 不存在、而且這一輪有截圖類條目或要跑 Step 6 → 立刻停下來，回報「請你執行 `! cp <main>/apps/<app>/.env <wt>/apps/<app>/.env`，再重跑」，結束。不要先跑測試類條目再回頭，缺 `.env` 的那一輪幾乎都得整輪重跑
 9. **證據目錄**：`<main>/.claude/verify-evidence/<key>/`，沒有就建
-10. **列出要跑的條目**和各自的證據類型，給使用者看一眼就開始，不用等確認。`--regression-only` 改列 `--journeys` 選到的那幾份，並註明條目結果沿用上一輪、這一輪不重驗
+10. **列出要跑的條目**和各自的證據類型，給使用者看一眼就開始，不用等確認。`--regression-only` 改列這輪要跑的 journey（註明來自 `--journeys` 還是清單的 `回歸名單`），並註明條目結果沿用上一輪、這一輪不重驗
 
 ## Step 1：先分出跑不了 mock 的條目
 
@@ -209,13 +211,17 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 
 **`<wt>` 有未提交改動（照 Step 0 第 6 點的判斷）→ 跳過這步**，清單維持 `整體回歸：未跑`，回報請使用者 commit 後再跑一次。記下的 SHA 必須是實際跑的程式碼。
 
-否則對 After 跑 `--journeys` 選到的項目。預設模式沒給 `--journeys` 時跳過這步，清單維持 `整體回歸：未跑`，Step 7 回報候選清單，請使用者用 `--regression-only --journeys <名稱,...>` 重跑。`--regression-only` 從 Step 2 的 After 直接跳到這裡。每條 journey／指令都用前景 Bash 跑完（帶 timeout，最長 600000），不要丟背景、也不要掛 Monitor 等通知：這個 skill 跑在 fork 裡，回合一結束就收不到結果，整體回歸會變成沒跑完、只能整輪重跑。
+`needsRebase` 而且沒有 `--rebase-ok` → 也跳過這步，清單維持 `整體回歸：未跑`，回報請使用者 rebase 後用 `--regression-only` 跑（名單會沿用 `回歸名單`）。
+
+否則對 After 跑 `--journeys` 選到的項目；沒給 `--journeys` 就跑清單 `回歸名單` 那份。兩者都沒有時跳過這步，清單維持 `整體回歸：未跑`，Step 7 回報候選清單，請使用者用 `--regression-only --journeys <名稱,...>` 重跑。`--regression-only` 從 Step 2 的 After 直接跳到這裡。每條 journey／指令都用前景 Bash 跑完（帶 timeout，最長 600000），不要丟背景、也不要掛 Monitor 等通知：這個 skill 跑在 fork 裡，回合一結束就收不到結果，整體回歸會變成沒跑完、只能整輪重跑。
 
 - admin：`--journeys` 選到的 `~/.claude/skills/verify-admin/journeys/<名稱>.json` 每一份各跑一次，`--port` 換成 After 的。選到的 journey 對應的 features 檔若有標成「預期失敗」的變體（例：`--role sales` 驗無權限），也一起跑，照它寫的指令跑，結果符合它寫的預期就算過
 - client：`--journeys` 選到的 `~/.claude/skills/verify-client/features/<名稱>.md`，每份 Driving 段落的每條指令各跑一次（`--port` 換成 After 的）
 - 候選清單：admin、client 分開列出全部名稱；這份驗收清單 `回歸` 欄提到的 feature，以及這一輪 Step 5 寫進去的 journey，標成「建議」
 - 開跑前跑一次 `uptime` 記下 load average。next dev 每個路由第一次被打才編譯，負載高時第一條打到新路由的 journey 可能逾時：紅在逾時（`page.goto`、等待文字或元素逾時）的 journey，全部跑完後單獨重跑一次；重跑過了算通過，在通過那行最後加一欄 `｜<名稱> 首跑逾時、重跑過，load <數字>`。紅在斷言不符、或重跑仍逾時，就算未過，不再重跑第二次
-- 全過 → `- 整體回歸：通過｜<ISO 時間>｜<cd <wt> && git rev-parse HEAD>｜<N> 條 journey`
+- 全過 → `- 整體回歸：通過｜<ISO 時間>｜<cd <wt> && git rev-parse HEAD>｜<N> 條 journey`，下一行寫 `- 回歸名單：<這輪跑的名稱,...>`（沒有這行就新增，有就換掉）
+  - **同一個 SHA 補跑**：跑之前清單已經是 `通過`、記的 SHA 等於這輪的 HEAD，這輪又全過 → 名單寫成舊名單和這輪的聯集，`<N>` 是聯集的份數，時間寫這輪的。不另外在數字後面加說明文字
+- 跑完但沒全過 → `回歸名單` 一樣換成這輪跑的名單，方便修好後原樣重跑
 - 有失敗 → `- 整體回歸：未過｜<哪幾條、為什麼>`；是這次改動造成的就回實作階段修，是 journey 本身過時就回報請使用者決定
 - 起不來 → `- 整體回歸：受阻｜<原因>`
 
@@ -227,7 +233,8 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 - 受阻的條目（`驗不了時：必須驗過`，或缺漏／值不認得，含 `只驗前端` 但連前端那一半都拿不到證據的情況）列出缺什麼、誰能解（例：「請你執行 `! cp …`」），這些會擋合併
 - 後補的條目（`驗不了時：可後補｜<X>`）另外列一組，寫清楚在等什麼；說明這些不擋 push／合併，等條件到了再補驗
 - 回歸入庫改了哪些檔；`<wt>` 有未提交改動時請使用者 commit 後再跑一次；整體回歸的結果
-- 整體回歸跑了哪幾份（照 `--journeys` 的名稱列）；沒跑的話附候選清單
+- 整體回歸跑了哪幾份（照名稱列，註明來自 `--journeys` 還是 `回歸名單`）；沒跑的話附候選清單；跳過是因為 `needsRebase` 時寫明
 - `--regression-only`：只報整體回歸的結果和記下的 SHA，並附一句「條目結果沿用上一輪；rebase 帶進的改動會影響某條的話，改用預設模式重跑那幾條（`--only AC-n`）」
+- 整體回歸通過、分支已經有開著的 MR 時，附這行讓主對話同步 MR 描述：`~/.claude/scripts/gitlab/mr-evidence-sync.sh "<專案路徑>" <MR 號> --acceptance <清單絕對路徑> --only regression`（品質關卡也重跑過就改帶 `--summary <summary.txt>`、拿掉 `--only regression`）。exit 4 或描述其他段落也過時了，才改用 fe-mr-generator 重產
 - Step 3 在使用者層新增、但沒進回歸入庫的檔（例：條目未過時新增的 client 情境），請使用者決定留不留
 - Before 跟「改動前」描述對不上的條目，附改寫好的句子；`推測：` 已被 Before 證實的條目
