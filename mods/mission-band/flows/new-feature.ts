@@ -33,7 +33,7 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
         {
           id: 'to-spec',
           matchSkill: 'to-spec',
-          hint: '在同一段對話輸入 /to-spec，把討論整理成 spec 草稿（先放 scratchpad，拿到 RD 票號再寫進 .claude/specs/spec-<iid>-<描述>.md）',
+          hint: '在同一段對話輸入 /to-spec，把討論整理成 spec 草稿（先放 scratchpad，拿到 RD 票號再寫進 .claude/specs/spec-<iid>-<描述>.md）。要等之後發生某件事才成立的句子（另一張票先合併、開工時才確認的數字），開頭加「暫定：」，/push 凍結規格前會 grep 出來改寫',
         },
         {
           id: 'gitlab-issue',
