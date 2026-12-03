@@ -23,6 +23,7 @@ const META_PATTERN = /<!-- acceptance:meta (\{.*?\}) -->/
 const AC_HEADING_PATTERN = /^### (AC-\d+)(?!\d)(（已刪除）)?\s*(.*)$/
 const FIELD_PATTERN = /^- (範圍|前提|操作|預期|改動前|證據|驗不了時|回歸|回歸入庫|來源|結果)[：:]\s*(.*)$/
 const OVERALL_PATTERN = /^- 整體回歸[：:]\s*(.*)$/
+const OVERALL_LINE_PATTERN = /^- 整體回歸[：:][^\S\r\n]*.*$/m
 const SEPARATOR_PATTERN = /[｜|]/
 
 const RESULT_WHITELIST = ['待驗', '通過', '未過', '受阻', '待重驗', '已刪除'] as const
@@ -156,6 +157,16 @@ function parseOverall(text: string): AcceptanceOverall {
     return sha === undefined ? { status } : { status, sha }
   }
   return { status: '未跑' }
+}
+
+/**
+ * 把清單文字裡「整體回歸」那一行換成「已跳過｜<理由>」。/mission-skip 跳過
+ * overall-regression 節點時用這個產出要寫回檔案的內容——找不到那一行就原樣
+ * 回傳，不新增一行，讓呼叫端可以直接比對有沒有變化來決定要不要寫檔。
+ */
+export function withOverallSkipped(text: string, reason: string): string {
+  if (!OVERALL_LINE_PATTERN.test(text)) return text
+  return text.replace(OVERALL_LINE_PATTERN, () => `- 整體回歸：已跳過｜${reason}`)
 }
 
 // ===== 計數 =====

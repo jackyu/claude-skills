@@ -2,7 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import { NEW_FEATURE_FLOW } from '../flows/new-feature'
-import { handleAcceptanceFileWrite, maybeRefreshAcceptance } from './acceptance-events'
+import type { Missions, NodeId } from '../types'
+import { handleAcceptanceFileWrite, maybeRefreshAcceptance, markOverallRegressionSkipped } from './acceptance-events'
 import { linkAsset, parseLinkArgs, parseUnlinkArgs, unlinkAsset } from './asset-commands'
 import { extractCandidateUrls, isGrillWithDocsPrompt, issueUrlFromRemote, looksLikeIssueReadCommand, projectNameFor, projectPathFromRemote } from './assets'
 import { bandPlan } from './band'
@@ -20,12 +21,15 @@ import {
   issueIidFromMissionName,
   nextStage,
   renameMission,
+  resolveSkipKey,
   restoreMission,
   skipNode,
+  stageAt,
   startMission,
   stripPluginPrefix,
   withMissingIssueIidNotice,
 } from './model'
+import type { SkipKeyResolution } from './model'
 import { maybeRecordIssueNoteEvent, maybeRecordMrEvent, maybeUpdateBranchCommits } from './product-events'
 import { codexCliReviewNamesIn, looksLikeMrCommand, pstackReadNames, pstackReadsInBashCommand } from './products'
 import { confirmProgressContext, resetProgressContext, withProgressContext } from './prompt-context'
@@ -41,6 +45,11 @@ import { domainDocsDirty, maybeRecordWorktreePath } from './worktree-events'
 // （ref 內容相同，底層就是同一份 state，見 store.ts 開頭的註解）。
 const missionsRef = { plugin: 'mission-band', key: 'missions' } as const
 const missionsState = atom(missionsRef, {})
+
+function resolveSkipTarget(missions: Missions, binding: string, nodeId: NodeId): SkipKeyResolution | undefined {
+  const bound = findBoundMission(missions, binding)
+  return bound === undefined ? undefined : resolveSkipKey(stageAt(NEW_FEATURE_FLOW, bound[1].stage), nodeId)
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -253,7 +262,15 @@ export const register: Register = on => {
     if ('error' in parsed) return { text: parsed.error }
 
     const binding = await currentBinding($)
-    return runMutation($, missions => skipNode(missions, binding, parsed.nodeId, parsed.reason, NEW_FEATURE_FLOW))
+    const target = resolveSkipTarget(await loadMissions($), binding, parsed.nodeId)
+
+    const outcome = await runMutation($, missions => skipNode(missions, binding, parsed.nodeId, parsed.reason, NEW_FEATURE_FLOW))
+
+    if (target !== undefined && 'key' in target && target.key === 'overall-regression') {
+      await runStep($, '驗收清單標記已跳過', () => markOverallRegressionSkipped($, binding, parsed.reason))
+    }
+
+    return outcome
   }).catch(($, e, next) => commandFailureCatch($, 'mission-skip', next.error))
 
   on('command.run', { command: 'mission-next' }, async $ => {

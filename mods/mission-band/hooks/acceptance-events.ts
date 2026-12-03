@@ -16,6 +16,7 @@ import {
   parseAcceptance,
   parseAcceptanceMeta,
   pickAcceptanceFileForMission,
+  withOverallSkipped,
 } from './acceptance'
 import { findBoundMission } from './model'
 import { currentBinding, loadMissions, mutate, runStep } from './store'
@@ -76,7 +77,7 @@ async function scanForMission($: EngineInterface, repoRoot: string, missionName:
  * 直接拼 `acceptance-<數字>.md`（任務名裡有 #<數字>），或先試快取的檔名、沒打中再掃
  * `.claude/specs` 配 meta.mission；單個候選檔案讀失敗就跳過，不中斷整個掃描。
  */
-async function resolveAcceptance($: EngineInterface, repoRoot: string, missionName: string, cachedPath: string | undefined): Promise<Resolved | undefined> {
+export async function resolveAcceptance($: EngineInterface, repoRoot: string, missionName: string, cachedPath: string | undefined): Promise<Resolved | undefined> {
   const key = acceptanceKeyFromMissionName(missionName)
   if (key !== undefined) return resolveViaKey($, acceptancePath(repoRoot, key))
 
@@ -247,6 +248,29 @@ export async function maybeRefreshAcceptance($: EngineInterface, binding: string
     if (sameContent(m.acceptance, summary)) return missions
     return { ...missions, [name]: { ...m, acceptance: summary } }
   })
+}
+
+/**
+ * /mission-skip 跳過 overall-regression 節點時，把驗收清單的「整體回歸」那行標成
+ * 「已跳過｜<理由>」，單一來源就不用再手改 MR 描述。找不到任務、查不到 repo、找不到
+ * 清單、或清單裡沒有那一行都直接放過——跳過節點這個動作本身已經成功，檔案同步只是
+ * 附帶的，找不到東西不算錯誤，更不能讓它反過來擋住 /mission-skip（呼叫端用 runStep
+ * 包著，就算這裡真的丟例外也只會記 log，不會讓指令回報失敗）。
+ */
+export async function markOverallRegressionSkipped($: EngineInterface, binding: string, reason: string): Promise<void> {
+  const bound = findBoundMission(await loadMissions($), binding)
+  if (bound === undefined) return
+  const [, mission] = bound
+
+  const repo = await $.session.repo()
+  if (repo === null) return
+
+  const resolved = await resolveAcceptance($, repo.root, mission.name, mission.acceptance?.resolvedPath)
+  if (resolved === undefined) return
+
+  const next = withOverallSkipped(resolved.text, reason)
+  if (next === resolved.text) return
+  await $.fs.write(resolved.path, next)
 }
 
 /**

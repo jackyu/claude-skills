@@ -246,38 +246,47 @@ function legacyTrackFor(stage: MissionStage, legacyId: string): { nodeId: NodeId
   return undefined
 }
 
+export type SkipKeyResolution = { key: string } | { error: string }
+
 /**
  * `<nodeId>` 跳過整個節點；`<nodeId>:<trackId>` 只跳過雙軌節點（例如 code-review）底下的
  * 一條軌道——寫回 mission.skips 的 key 原樣帶著冒號，跟整節點跳過的 key 分開，
  * node-states.ts 的 isTrackSkipped 只認這個格式。沒有冒號、但剛好是某條軌道合併前的舊 id
  * （例如 codex-review），就當成在跳過那條軌道，寫回新格式的 key，不當成找不到節點。
  */
+export function resolveSkipKey(stage: MissionStage, nodeId: NodeId): SkipKeyResolution {
+  const colonIndex = nodeId.indexOf(':')
+
+  if (colonIndex !== -1) {
+    const baseId = nodeId.slice(0, colonIndex)
+    const trackId = nodeId.slice(colonIndex + 1)
+    const trackExists = stage.nodes.find(node => node.id === baseId)?.tracks?.some(track => track.id === trackId) === true
+    return trackExists ? { key: nodeId } : { error: `「${nodeId}」不是目前階段「${stage.label}」裡的節點或軌道` }
+  }
+
+  if (stage.nodes.some(node => node.id === nodeId)) return { key: nodeId }
+
+  // band 上顯示的是 label，使用者照畫面打也要認得
+  const byLabel = stage.nodes.find(node => node.label === nodeId)
+  if (byLabel !== undefined) return { key: byLabel.id }
+
+  const legacy = legacyTrackFor(stage, nodeId)
+  if (legacy !== undefined) return { key: `${legacy.nodeId}:${legacy.trackId}` }
+
+  const ids = stage.nodes.map(node => node.id).join('、')
+  return { error: `「${nodeId}」不在目前階段「${stage.label}」裡；可用的 id：${ids}` }
+}
+
 export function skipNode(missions: Missions, binding: string, nodeId: NodeId, reason: string, flow: MissionFlow): CommandOutcome {
   const bound = findBoundMission(missions, binding)
   if (bound === undefined) return { ok: false, text: '這裡沒有綁定任務' }
 
   const [name, mission] = bound
   const stage = stageAt(flow, mission.stage)
-  const colonIndex = nodeId.indexOf(':')
-  let key = nodeId
+  const resolved = resolveSkipKey(stage, nodeId)
+  if ('error' in resolved) return { ok: false, text: resolved.error }
 
-  if (colonIndex !== -1) {
-    const baseId = nodeId.slice(0, colonIndex)
-    const trackId = nodeId.slice(colonIndex + 1)
-    const trackExists = stage.nodes.find(node => node.id === baseId)?.tracks?.some(track => track.id === trackId) === true
-    if (!trackExists) return { ok: false, text: `「${nodeId}」不是目前階段「${stage.label}」裡的節點或軌道` }
-  } else if (!stage.nodes.some(node => node.id === nodeId)) {
-    // band 上顯示的是 label，使用者照畫面打也要認得
-    const byLabel = stage.nodes.find(node => node.label === nodeId)
-    const legacy = byLabel === undefined ? legacyTrackFor(stage, nodeId) : undefined
-    if (byLabel !== undefined) key = byLabel.id
-    else if (legacy !== undefined) key = `${legacy.nodeId}:${legacy.trackId}`
-    else {
-      const ids = stage.nodes.map(node => node.id).join('、')
-      return { ok: false, text: `「${nodeId}」不在目前階段「${stage.label}」裡；可用的 id：${ids}` }
-    }
-  }
-
+  const { key } = resolved
   const updated: Mission = { ...mission, skips: { ...mission.skips, [key]: reason } }
   return { ok: true, missions: { ...missions, [name]: updated }, text: `已跳過「${key}」：${reason}` }
 }

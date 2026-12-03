@@ -76,7 +76,10 @@ export function parseSkipArgs(args: string): ParsedSkip {
   const spaceIndex = trimmed.indexOf(' ')
   if (trimmed === '' || spaceIndex === -1) return { error: '用法：/mission-skip <nodeId>[:<track>] <理由>' }
   const nodeId = trimmed.slice(0, spaceIndex)
-  const reason = trimmed.slice(spaceIndex + 1).trim()
+  const reason = trimmed
+    .slice(spaceIndex + 1)
+    .trim()
+    .replace(/\s+/g, ' ')
   if (reason === '') return { error: '用法：/mission-skip <nodeId>[:<track>] <理由>' }
   return { nodeId, reason }
 }

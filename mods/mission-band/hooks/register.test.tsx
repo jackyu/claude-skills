@@ -3286,6 +3286,174 @@ describe('acceptance refresh', () => {
   })
 })
 
+describe('mission-skip 跳過 overall-regression 時同步驗收清單', () => {
+  const REPO = { root: '/repo', remote: null, internal: true, name: 'repo' }
+  const ACCEPTANCE_PATH = '/repo/.claude/specs/acceptance-473.md'
+  const CHECKLIST = ['# 驗收清單：#473 x', '<!-- acceptance:meta {"key":"473"} -->', '', '- 整體回歸：未跑', '', '### AC-1 x', '- 結果：待驗', ''].join('\n')
+
+  function setupRepoRoot(on: On) {
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.root', () => ({ value: '/repo' }))
+    on('session.repo', () => ({ value: REPO }))
+    on('session.id', () => ({ value: 'sess-1' }))
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    on('skill.prompt', (_, e) => ({ text: e.text }))
+    on('turn.complete', (_, e) => ({ text: e.answer }))
+    on('tool.call', () => ({ result: {} }))
+    mock.env(on, { HOME: '/home/x' })
+  }
+
+  async function startAtVerify(storeMap: Map<string, unknown>, run: (command: string, args?: string) => Promise<{ text?: string }>) {
+    await run('mission-start', '#473')
+    const before = storeMap.get('missions') as Missions
+    const [name, m] = Object.entries(before)[0] ?? []
+    if (name === undefined || m === undefined) throw new Error('mission-start 沒有建立任務')
+    storeMap.set('missions', { ...before, [name]: { ...m, stage: 2 } })
+    return name
+  }
+
+  test('成功跳過 overall-regression 後，清單的整體回歸那行換成已跳過加理由', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupRepoRoot(on)
+    on('fs.exists', () => ({ value: true }))
+    on('fs.read', (_, e) => ({ value: e.path === ACCEPTANCE_PATH ? CHECKLIST : '# x\n\n## Agent skills\n' }))
+    const writes: { path: string; text: string }[] = []
+    on('fs.write', (_, e) => {
+      writes.push(e)
+      return { value: undefined }
+    })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtVerify(storeMap, run)
+
+    const result = await run('mission-skip', 'overall-regression 沒有驗收清單的舊任務')
+
+    expect(result.text).toContain('已跳過')
+    expect(writes).toHaveLength(1)
+    expect(writes[0]?.path).toBe(ACCEPTANCE_PATH)
+    expect(writes[0]?.text).toContain('- 整體回歸：已跳過｜沒有驗收清單的舊任務')
+    expect(writes[0]?.text).not.toContain('- 整體回歸：未跑')
+  })
+
+  test('用節點的 label（verify-acceptance/overall）跳過，一樣會同步清單', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupRepoRoot(on)
+    on('fs.exists', () => ({ value: true }))
+    on('fs.read', (_, e) => ({ value: e.path === ACCEPTANCE_PATH ? CHECKLIST : '# x\n\n## Agent skills\n' }))
+    const writes: { path: string; text: string }[] = []
+    on('fs.write', (_, e) => {
+      writes.push(e)
+      return { value: undefined }
+    })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtVerify(storeMap, run)
+
+    const result = await run('mission-skip', 'verify-acceptance/overall 沒有驗收清單的舊任務')
+
+    expect(result.text).toContain('已跳過')
+    expect(writes).toHaveLength(1)
+    expect(writes[0]?.text).toContain('- 整體回歸：已跳過｜沒有驗收清單的舊任務')
+  })
+
+  test('審查階段用同一個 label 跳過的是 reverify 節點，不是驗收階段那個，不動清單', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupRepoRoot(on)
+    on('fs.exists', () => ({ value: true }))
+    on('fs.read', (_, e) => ({ value: e.path === ACCEPTANCE_PATH ? CHECKLIST : '# x\n\n## Agent skills\n' }))
+    let writeCalled = false
+    on('fs.write', () => {
+      writeCalled = true
+      return { value: undefined }
+    })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await run('mission-start', '#473')
+    const before = storeMap.get('missions') as Missions
+    const [name, m] = Object.entries(before)[0] ?? []
+    if (name === undefined || m === undefined) throw new Error('mission-start 沒有建立任務')
+    storeMap.set('missions', { ...before, [name]: { ...m, stage: 3, review: { round: 1, roundStartedAt: 0, discussions: [] } } })
+
+    const result = await run('mission-skip', 'verify-acceptance/overall 已經審過了')
+
+    expect(result.text).toContain('已跳過「reverify」')
+    expect(writeCalled).toBe(false)
+  })
+
+  test('清單裡沒有整體回歸這一行：跳過仍然成功，不寫檔也不新增一行', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupRepoRoot(on)
+    const NO_OVERALL_LINE = ['# 驗收清單：#473 x', '<!-- acceptance:meta {"key":"473"} -->', '', '### AC-1 x', '- 結果：待驗', ''].join('\n')
+    on('fs.exists', () => ({ value: true }))
+    on('fs.read', (_, e) => ({ value: e.path === ACCEPTANCE_PATH ? NO_OVERALL_LINE : '# x\n\n## Agent skills\n' }))
+    let writeCalled = false
+    on('fs.write', () => {
+      writeCalled = true
+      return { value: undefined }
+    })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtVerify(storeMap, run)
+
+    const result = await run('mission-skip', 'overall-regression 理由')
+
+    expect(result.text).toContain('已跳過')
+    expect(writeCalled).toBe(false)
+  })
+
+  test('找不到驗收清單：跳過仍然成功，不會建立新檔案', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupRepoRoot(on)
+    on('fs.exists', (_, e) => ({ value: e.path !== ACCEPTANCE_PATH }))
+    on('fs.read', () => ({ value: '# x\n\n## Agent skills\n' }))
+    let writeCalled = false
+    on('fs.write', () => {
+      writeCalled = true
+      return { value: undefined }
+    })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtVerify(storeMap, run)
+
+    const result = await run('mission-skip', 'overall-regression 理由')
+
+    expect(result.text).toContain('已跳過')
+    expect(writeCalled).toBe(false)
+  })
+
+  test('跳過的是別的節點：不動驗收清單', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupRepoRoot(on)
+    on('fs.exists', () => ({ value: true }))
+    on('fs.read', (_, e) => ({ value: e.path === ACCEPTANCE_PATH ? CHECKLIST : '# x\n\n## Agent skills\n' }))
+    let writeCalled = false
+    on('fs.write', () => {
+      writeCalled = true
+      return { value: undefined }
+    })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtVerify(storeMap, run)
+
+    const result = await run('mission-skip', 'blast-radius 理由')
+
+    expect(result.text).toContain('已跳過')
+    expect(writeCalled).toBe(false)
+  })
+})
+
 describe('review-triage refresh', () => {
   const REPO = { root: '/repo', remote: null, internal: true, name: 'repo' }
   const EVIDENCE_DIR = '/repo/.claude/verify-evidence/473'

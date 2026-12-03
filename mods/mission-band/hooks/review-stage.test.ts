@@ -611,6 +611,12 @@ describe('evaluatePushFixDoneWhen', () => {
     )
     expect(result.done).toBe(true)
   })
+
+  test('done when heads match and the description has the comma-separated 已跳過 line (no sha extracted, so nothing to gate on)', () => {
+    const extracted = descriptionRegressionShaFrom({ description: '整體回歸：已跳過，沒有驗收清單的舊任務' })
+    const result = evaluatePushFixDoneWhen(mission({ review: review({ localHead: 'abc', remoteHead: 'abc', descriptionRegressionSha: extracted }) }))
+    expect(result.done).toBe(true)
+  })
 })
 
 describe('descriptionRegressionShaFrom', () => {
@@ -625,6 +631,14 @@ describe('descriptionRegressionShaFrom', () => {
   test('undefined when the description has no overall regression line', () => {
     expect(descriptionRegressionShaFrom({ description: '## Summary\n只改文件' })).toBeUndefined()
     expect(descriptionRegressionShaFrom({})).toBeUndefined()
+  })
+
+  test('undefined for the comma-separated 已跳過 line that _evidence_sync.py render emits (no parens, no sha)', () => {
+    expect(descriptionRegressionShaFrom({ description: '整體回歸：已跳過，沒有驗收清單的舊任務' })).toBeUndefined()
+  })
+
+  test('理由文字恰好有括號包 hex 字串時，仍會被誤判成 SHA（已知風險，未修）', () => {
+    expect(descriptionRegressionShaFrom({ description: '整體回歸：已跳過，已在 !12 跑過（dea29bb64）' })).toBe('dea29bb64')
   })
 })
 

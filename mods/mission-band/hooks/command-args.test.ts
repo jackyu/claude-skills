@@ -72,6 +72,15 @@ describe('command arg parsing', () => {
     expect(parseSkipArgs('code-review:codex 不需要第二意見')).toEqual({ nodeId: 'code-review:codex', reason: '不需要第二意見' })
   })
 
+  // 理由寫進驗收清單時是整行文字的一部分（withOverallSkipped 直接內插），換行會把
+  // 「只換那一行」的保證拆成多行，所以在這裡先把換行、Tab 都收成單個空白。
+  test('parseSkipArgs collapses a multi-line reason into a single line', () => {
+    expect(parseSkipArgs('overall-regression 沒有環境\n順便提一下')).toEqual({
+      nodeId: 'overall-regression',
+      reason: '沒有環境 順便提一下',
+    })
+  })
+
   test('parseRestoreArgs requires a name', () => {
     expect(parseRestoreArgs('')).toEqual({ error: expect.any(String) })
     expect(parseRestoreArgs('feat-1')).toEqual({ name: 'feat-1' })

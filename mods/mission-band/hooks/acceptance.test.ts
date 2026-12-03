@@ -14,6 +14,7 @@ import {
   parseAcceptance,
   parseAcceptanceMeta,
   pickAcceptanceFileForMission,
+  withOverallSkipped,
 } from './acceptance'
 
 function mission(overrides: Partial<Mission> = {}): Mission {
@@ -416,6 +417,54 @@ describe('parseAcceptance: 整體回歸', () => {
 
   test('沒有整體回歸這一行也當成未跑', () => {
     expect(parseAcceptance('### AC-1 x\n- 結果：待驗\n').overall).toEqual({ status: '未跑' })
+  })
+
+  test('已跳過當成未跑，不算通過', () => {
+    const text = '- 整體回歸：已跳過｜沒有驗收清單的舊任務\n### AC-1 x\n- 結果：待驗\n'
+    expect(parseAcceptance(text).overall).toEqual({ status: '未跑' })
+  })
+})
+
+describe('withOverallSkipped', () => {
+  test('把整體回歸那一行換成已跳過加理由', () => {
+    const text = ['# 驗收清單：#473 x', '', '- 整體回歸：未跑', '', '### AC-1 x', '- 結果：待驗', ''].join('\n')
+    const next = withOverallSkipped(text, '沒有驗收清單的舊任務')
+    expect(next).toContain('- 整體回歸：已跳過｜沒有驗收清單的舊任務')
+    expect(next).not.toContain('- 整體回歸：未跑')
+  })
+
+  test('只換整體回歸那一行，其他內容逐字不動', () => {
+    const text = ['# 驗收清單：#473 x', '', '- 整體回歸：通過｜2026-10-24T03:00:00.000Z｜abc1234567｜1 條 journey', '', '### AC-1 x', '- 結果：通過｜測試 x', ''].join('\n')
+    const next = withOverallSkipped(text, '理由')
+    expect(next).toBe(['# 驗收清單：#473 x', '', '- 整體回歸：已跳過｜理由', '', '### AC-1 x', '- 結果：通過｜測試 x', ''].join('\n'))
+  })
+
+  test('半形冒號的整體回歸行也認得', () => {
+    const text = '- 整體回歸:未跑\n### AC-1 x\n- 結果：待驗\n'
+    expect(withOverallSkipped(text, '理由')).toContain('- 整體回歸：已跳過｜理由')
+  })
+
+  test('CRLF 的清單只換那一行，不把整份文件變成 LF', () => {
+    const text = '- 整體回歸：未跑\r\n### AC-1 x\r\n- 結果：待驗\r\n'
+    const next = withOverallSkipped(text, '理由')
+    expect(next).toBe('- 整體回歸：已跳過｜理由\r\n### AC-1 x\r\n- 結果：待驗\r\n')
+  })
+
+  test('清單裡沒有整體回歸這一行就原樣回傳，不新增一行', () => {
+    const text = '### AC-1 x\n- 結果：待驗\n'
+    expect(withOverallSkipped(text, '理由')).toBe(text)
+  })
+
+  test('冒號後面沒有值時，不吃掉下一行', () => {
+    const text = '- 整體回歸：\n- 回歸名單：case-status-panel\n\n### AC-1 x\n- 結果：待驗\n'
+    const next = withOverallSkipped(text, '理由')
+    expect(next).toBe('- 整體回歸：已跳過｜理由\n- 回歸名單：case-status-panel\n\n### AC-1 x\n- 結果：待驗\n')
+  })
+
+  test('理由裡有 $& 這種特殊字元，照字面放進去，不被當成 replace 的替換語法', () => {
+    const text = '- 整體回歸：未跑\n### AC-1 x\n- 結果：待驗\n'
+    const next = withOverallSkipped(text, '參考 $& 和 $1 這兩個字串')
+    expect(next).toBe('- 整體回歸：已跳過｜參考 $& 和 $1 這兩個字串\n### AC-1 x\n- 結果：待驗\n')
   })
 })
 
