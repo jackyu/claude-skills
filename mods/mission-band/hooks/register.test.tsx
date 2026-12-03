@@ -8,6 +8,7 @@ import { NO_MISSION_TEXT } from './prompt-context'
 const ABOVE_PROMPT = (bodyColumns: number, maxRows = 10) =>
   ({
     hasSurvey: false,
+    isCollapsed: false,
     isWorking: false,
     maxRows,
     bodyColumns,

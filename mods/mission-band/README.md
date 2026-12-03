@@ -55,8 +55,10 @@ Claude Code 的 mod：在輸入框上方顯示開發任務走到哪一步（開�
 cd mods/mission-band
 claude plugin test .        # 單元與 hook 測試
 claude plugin validate .    # 引擎會拒絕的寫法
-tsc -p .                    # 型別檢查；要先載入過一次 mod，.claude-plugin/types/ 才會產生
+bash scripts/check.sh       # 型別檢查（tsc）加單元測試，最後印 tsc=<n> test=<n>
 ```
+
+型別檢查要先載入過一次 mod，`.claude-plugin/types/` 才會產生。
 
 - `.claude-plugin/types/` 是引擎產生的型別，不進版控
 - 改流程或指令時，同步改 `docs/guide.html`
