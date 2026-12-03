@@ -3481,6 +3481,133 @@ describe('mission-review command', () => {
     expect(result.text).toContain('還沒偵測到 MR')
   })
 
+  const SEARCH_PATH = 'projects/org%2Frepo/merge_requests?source_branch=feat_demo&state=all&order_by=created_at&sort=desc'
+
+  async function startAtReviewNoMr(storeMap: Map<string, unknown>, run: (command: string, args?: string) => Promise<{ text?: string }>) {
+    await run('mission-start', 'demo')
+    const before = storeMap.get('missions') as Missions
+    const [name, m] = Object.entries(before)[0] ?? []
+    if (name === undefined || m === undefined) throw new Error('mission-start 沒有建立任務')
+    storeMap.set('missions', { ...before, [name]: { ...m, stage: 3, review: { round: 1, roundStartedAt: 0, discussions: [] } } })
+    return name
+  }
+
+  function mockGlabFallback(
+    on: On,
+    options: { branchExitCode?: number; branchStdout?: string; searchExitCode?: number; search?: unknown } & Parameters<typeof mockGlab>[1],
+  ) {
+    on('process.run', (_, e) => {
+      const joined = e.argv.join(' ')
+      if (joined === 'git rev-parse --abbrev-ref HEAD') {
+        return { value: { exitCode: options.branchExitCode ?? 0, stdout: options.branchStdout ?? 'feat_demo\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      }
+      if (joined === `glab api ${SEARCH_PATH}`) {
+        return { value: { exitCode: options.searchExitCode ?? 0, stdout: JSON.stringify(options.search ?? []), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      }
+      const json = (value: unknown) => ({ value: { exitCode: options.exitCode ?? 0, stdout: JSON.stringify(value), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+      if (joined === `glab api ${MR_PATH}`) return json(options.mr ?? { state: 'opened' })
+      if (joined === `glab api ${MR_PATH}/approvals`) return json(options.approvals ?? { approved_by: [] })
+      if (joined === `glab api ${MR_PATH}/discussions?per_page=100&page=1`) return json(options.discussions ?? [])
+      if (joined === 'glab api user') return json(options.user ?? { username: 'me' })
+      return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+  }
+
+  test('resolveMrIidWithFallback: 兩個來源都空時，用目前分支名查到 MR，/mission-review 照常同步', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupReview(on)
+    mockGlabFallback(on, { search: [{ iid: 9 }] })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtReviewNoMr(storeMap, run)
+
+    const result = await run('mission-review')
+    expect(result.text).not.toContain('還沒偵測到 MR')
+    expect(result.text).toContain('opened')
+  })
+
+  test('resolveMrIidWithFallback: mr 事件已經有 iid 時，分支查詢跟 glab 搜尋都不會被打', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupReview(on)
+    const processRunCalls: string[] = []
+    on('process.run', (_, e) => {
+      const joined = e.argv.join(' ')
+      processRunCalls.push(joined)
+      const json = (value: unknown) => ({ value: { exitCode: 0, stdout: JSON.stringify(value), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+      if (joined === `glab api ${MR_PATH}`) return json({ state: 'opened' })
+      if (joined === `glab api ${MR_PATH}/approvals`) return json({ approved_by: [] })
+      if (joined === `glab api ${MR_PATH}/discussions?per_page=100&page=1`) return json([])
+      if (joined === 'glab api user') return json({ username: 'me' })
+      return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtReview(storeMap, run)
+
+    const result = await run('mission-review')
+    expect(result.text).toContain('opened')
+    expect(processRunCalls.some(c => c === 'git rev-parse --abbrev-ref HEAD' || c.includes('merge_requests?source_branch'))).toBe(false)
+  })
+
+  test('resolveMrIidWithFallback: glab 搜尋回空陣列時回 undefined，/mission-review 回「還沒偵測到 MR」', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupReview(on)
+    mockGlabFallback(on, { search: [] })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtReviewNoMr(storeMap, run)
+
+    const result = await run('mission-review')
+    expect(result.text).toContain('還沒偵測到 MR')
+  })
+
+  test('resolveMrIidWithFallback: glab 搜尋 exit code 非 0 時回 undefined、不 throw，並記一筆 log', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupReview(on)
+    const logs: string[] = []
+    on('ui.log', (_, e) => {
+      logs.push(e.text)
+      return { value: undefined }
+    })
+    mockGlabFallback(on, { searchExitCode: 1 })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtReviewNoMr(storeMap, run)
+
+    const result = await run('mission-review')
+    expect(result.text).toContain('還沒偵測到 MR')
+    expect(logs.length).toBeGreaterThan(0)
+  })
+
+  test('resolveMrIidWithFallback: 審查階段跑一般 Bash 指令時，不會為了偵測討論回覆去查分支或打 glab', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    setupReview(on)
+    const processRunCalls: string[] = []
+    on('process.run', (_, e) => {
+      processRunCalls.push(e.argv.join(' '))
+      return { value: { exitCode: 0, stdout: '[]', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    on('tool.call', () => ({ result: { stdout: '', stderr: '', interrupted: false } }))
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    await startAtReviewNoMr(storeMap, run)
+    processRunCalls.length = 0
+
+    await $.tool.call({ tool: 'Bash', command: 'ls -la' })
+
+    expect(processRunCalls.some(c => c.includes('merge_requests?source_branch'))).toBe(false)
+  })
+
   test('a successful sync (not merged) reports a summary and writes review state, without advancing the stage', async ($, on) => {
     mock.clock(on)
     const storeMap = mockStoreMap(on)

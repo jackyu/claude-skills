@@ -263,6 +263,11 @@ export function glabReplyIsPost(command: string): boolean {
  * mr-note.sh（MR 層級留言，路徑沒有 /discussions/<id>/）跟 fe-code-review-reply
  * （只產文字、不發 API）都對不到這個 pattern，不算回覆。
  */
+/** 指令有沒有打 MR 討論的 notes 路徑；不看 iid 與專案，給呼叫端在查 MR iid 之前先篩掉一般指令。 */
+export function mentionsDiscussionNotes(command: string): boolean {
+  return GLAB_API_PATTERN.test(command) && GLAB_API_DISCUSSION_NOTES_PATTERN.test(command)
+}
+
 export function discussionReplyMatch(command: string, mrIid: string, ownProjectPath: string | undefined): string | undefined {
   if (!GLAB_API_PATTERN.test(command)) return undefined
   if (DRY_RUN_FLAG_PATTERN.test(command)) return undefined
@@ -314,6 +319,24 @@ export function mrStateFrom(json: unknown): 'opened' | 'merged' | 'closed' | und
   return undefined
 }
 
+export function targetBranchFrom(json: unknown): string | undefined {
+  const target = asRecord(json)?.target_branch
+  return typeof target === 'string' && target !== '' ? target : undefined
+}
+
+/**
+ * 開 MR 當下 milestone 對到的 rc/* 可能還沒建立，target 就落到預設分支；之後 rc 建好了沒有人會發現。
+ * 只在 MR 還開著、兩邊都讀得到又不同時回一段提醒，其他情況回空字串。
+ */
+export function targetDriftSuffix(
+  mrState: 'opened' | 'merged' | 'closed',
+  target: string | undefined,
+  resolvedBase: string | undefined,
+): string {
+  if (mrState !== 'opened' || target === undefined || resolvedBase === undefined || target === resolvedBase) return ''
+  return `｜target 是 ${target}，依 issue milestone 現在算出的 base 是 ${resolvedBase}；要改 target 先問使用者`
+}
+
 /**
  * approvals 端點的 `approved` 布林不能信：approvals_required 設成 0 時，GitLab 回
  * approved:true，即使根本沒有人核准過。一律只看 `approved_by` 是不是非空陣列。
@@ -327,6 +350,14 @@ export function approvedFrom(json: unknown): boolean {
 export function usernameFrom(json: unknown): string | undefined {
   const username = asRecord(json)?.username
   return typeof username === 'string' ? username : undefined
+}
+
+/** 用 source_branch 查 MR 列表的回應：取第一筆（order_by=created_at&sort=desc 排過序）的 iid；不是陣列、空陣列、或沒有 iid 都回 undefined。 */
+export function mrIidFromSearch(json: unknown): string | undefined {
+  if (!Array.isArray(json)) return undefined
+  const iid = asRecord(json[0])?.iid
+  if (typeof iid === 'number') return String(iid)
+  return typeof iid === 'string' ? iid : undefined
 }
 
 // ===== doneWhen：審查階段五個節點 =====

@@ -1818,3 +1818,21 @@ describe('mr-reading-map 節點（審查階段）', () => {
     expect(isBlocking(state)).toBe(false)
   })
 })
+
+describe('followup 提示依 MR 狀態分流', () => {
+  const nodes = NEW_FEATURE_FLOW.stages[3]?.nodes ?? []
+  const followup = nodes.find(n => n.id === 'followup')
+
+  test('MR 還沒合併時提示從原分支切 stacked 分支', () => {
+    if (followup === undefined) throw new Error('missing node')
+    const hint = resolveNodeHint(followup, mission({ stage: 3, review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'opened' } }))
+    expect(hint).toContain('stacked')
+  })
+
+  test('MR 已合併時改提示從 main 切，不再提 stacked', () => {
+    if (followup === undefined) throw new Error('missing node')
+    const hint = resolveNodeHint(followup, mission({ stage: 3, review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'merged' } }))
+    expect(hint).toContain('origin/main')
+    expect(hint).not.toContain('stacked')
+  })
+})

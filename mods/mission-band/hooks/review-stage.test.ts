@@ -15,7 +15,10 @@ import {
   glabReplyIsPost,
   latestMrIid,
   markDiscussionRepliedLocally,
+  mrIidFromSearch,
   mrStateFrom,
+  targetBranchFrom,
+  targetDriftSuffix,
   type RawReviewDiscussion,
   resolveMrIid,
   reverifySkipReason,
@@ -467,6 +470,21 @@ describe('resolveMrIid', () => {
 })
 
 describe('glab api response parsing', () => {
+  test('targetBranchFrom reads target_branch and rejects non-strings', () => {
+    expect(targetBranchFrom({ target_branch: 'main' })).toBe('main')
+    expect(targetBranchFrom({ target_branch: '' })).toBeUndefined()
+    expect(targetBranchFrom({ target_branch: 3 })).toBeUndefined()
+    expect(targetBranchFrom(null)).toBeUndefined()
+  })
+
+  test('targetDriftSuffix warns only when the open MR targets something other than the resolved base', () => {
+    expect(targetDriftSuffix('opened', 'main', 'rc/1.115.0')).toBe('｜target 是 main，依 issue milestone 現在算出的 base 是 rc/1.115.0；要改 target 先問使用者')
+    expect(targetDriftSuffix('opened', 'rc/1.115.0', 'rc/1.115.0')).toBe('')
+    expect(targetDriftSuffix('merged', 'main', 'rc/1.115.0')).toBe('')
+    expect(targetDriftSuffix('opened', undefined, 'rc/1.115.0')).toBe('')
+    expect(targetDriftSuffix('opened', 'main', undefined)).toBe('')
+  })
+
   test('mrStateFrom maps locked to opened and passes through merged/closed', () => {
     expect(mrStateFrom({ state: 'merged' })).toBe('merged')
     expect(mrStateFrom({ state: 'closed' })).toBe('closed')
@@ -488,6 +506,18 @@ describe('glab api response parsing', () => {
     expect(usernameFrom({ username: 'me' })).toBe('me')
     expect(usernameFrom({ username: 42 })).toBeUndefined()
     expect(usernameFrom(null)).toBeUndefined()
+  })
+
+  test('mrIidFromSearch takes the first result’s iid, coercing a numeric iid to string', () => {
+    expect(mrIidFromSearch([{ iid: 42 }, { iid: 7 }])).toBe('42')
+    expect(mrIidFromSearch([{ iid: '42' }])).toBe('42')
+  })
+
+  test('mrIidFromSearch is undefined for an empty array, a non-array, or a missing/invalid iid', () => {
+    expect(mrIidFromSearch([])).toBeUndefined()
+    expect(mrIidFromSearch(null)).toBeUndefined()
+    expect(mrIidFromSearch({ iid: 42 })).toBeUndefined()
+    expect(mrIidFromSearch([{}])).toBeUndefined()
   })
 })
 
