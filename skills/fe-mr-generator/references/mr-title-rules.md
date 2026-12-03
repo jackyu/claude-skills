@@ -27,8 +27,18 @@
 ls apps 2>/dev/null   # 存在且底下有多個 app → monorepo
 ```
 
+- `apps/` 底下有 `landing`、沒有 `client` 和 `admin`（rsc-landing 官網）→ 套用「官網規則」，不看這次改了哪些路徑
 - 有 `apps/*` 的 monorepo → 套用「monorepo 規則」
 - 單一應用（無 `apps/`）→ 套用「單一應用規則」
+
+---
+
+## 官網規則
+
+rsc-landing 是官網，跟 rsc-frontend 的開戶前後台是兩回事，不分前台、後台、共用。前綴一律是 `官網`，只動 `packages/*` 的 MR 也一樣。
+
+- 格式：`[#{issue id}][官網] {title}`，例：`[#7][官網] 修正 seo:check 的 3 個 ERROR`
+- 無對應 issue id 時省略 `[#id]`：`[官網] {title}`
 
 ---
 
@@ -83,6 +93,8 @@ git diff --name-only origin/<target>...HEAD
 偵測 snippet（給 agent 自動判斷前綴）：
 
 ```bash
+# 官網規則優先：rsc-landing 不走下面的路徑判斷
+if [ -d apps/landing ] && [ ! -d apps/client ] && [ ! -d apps/admin ]; then echo "官網"; exit 0; fi
 files=$(git diff --name-only origin/<target>...HEAD)
 client=$(echo "$files" | grep -q '^apps/client/' && echo 1)
 admin=$(echo "$files" | grep -q '^apps/admin/' && echo 1)
