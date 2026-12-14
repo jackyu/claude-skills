@@ -2476,8 +2476,42 @@ describe('missing issue iid notice', () => {
     await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
     const started = await run('mission-start', 'bank-account-button')
 
-    expect(started.text).toContain('這個任務名稱沒有 issue 號')
-    expect(started.text).toContain('/mission-rename')
+    expect(started.text).toContain('名稱沒有 #<issue>')
+    expect(started.text).toContain('找不到 meta.mission 對得上的驗收清單')
+  })
+
+  // 迴歸：mission-start 剛建立任務時 mission.acceptance 一定是空的，光看那個欄位一定會誤報；
+  // 要先掃一次 .claude/specs，找到 meta.mission 對得上、檔名 key 又是純數字的清單才不提醒。
+  test('mission-start without #<issue> but with a pre-existing numeric-key acceptance list does not warn', async ($, on) => {
+    mock.clock(on)
+    const storeMap = mockStoreMap(on)
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.root', () => ({ value: '/repo' }))
+    on('session.repo', () => ({ value: REPO }))
+    on('session.id', () => ({ value: 'sess-1' }))
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    mock.env(on, { HOME: '/home/x' })
+    // mission-start 會把今天日期（mock.clock 預設從 epoch 0 起算）當前綴加進名稱；跟著
+    // production 同一套算法（本地時間的月／日）算出前綴，不直接寫死日期字串，避免跑測試的
+    // 機器時區不是 UTC 時兩邊算出不同天而假綠或假紅。
+    const epoch = new Date(0)
+    const datePrefix = `${String(epoch.getMonth() + 1).padStart(2, '0')}${String(epoch.getDate()).padStart(2, '0')}`
+    const missionName = `${datePrefix}-bank-account-button`
+    on('fs.list', (_, e) => (e.path === '/repo/.claude/specs' ? { value: [{ name: 'acceptance-482.md', kind: 'file', size: 0, mtimeMs: 0, isLink: false }] } : { value: [] }))
+    on('fs.exists', () => ({ value: true }))
+    on('fs.read', (_, e) => {
+      if (e.path === '/repo/.claude/specs/acceptance-482.md') {
+        return { value: `<!-- acceptance:meta {"key":"482","mission":"${missionName}"} -->\n` }
+      }
+      return { value: '# x\n\n## Agent skills\n' }
+    })
+    const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
+
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    const started = await run('mission-start', 'bank-account-button')
+
+    expect(Object.keys((storeMap.get('missions') as Record<string, unknown>) ?? {})).toContain(missionName)
+    expect(started.text).not.toContain('名稱沒有 #<issue>')
   })
 
   test('mission-start with a #<issue> suffix does not warn', async ($, on) => {
@@ -2745,16 +2779,18 @@ describe('acceptance refresh', () => {
     const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
 
     await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    // mission-start 自己也會先掃一次（見「missing issue iid notice」那組測試），那次掃
+    // 掃到的 meta.mission 還是空字串對不上，不算數；listCalls 因此從 1 起算，不是 0。
     await run('mission-start', 'tour-notes')
     // 任務名有日期前綴，先讀 store 拿到真正的名字，驗收清單的 meta.mission 才對得上。
     missionName = Object.keys((storeMap.get('missions') as Record<string, unknown>) ?? {})[0] ?? ''
 
     await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-    expect(listCalls).toBe(1)
+    expect(listCalls).toBe(2)
 
     await $.turn.complete({ answer: '', durationMs: 2, isAborted: false, turnId: 't2', reason: 'answer' })
     // 第二次刷新：快取的檔名還對得上，不用再掃一次目錄。
-    expect(listCalls).toBe(1)
+    expect(listCalls).toBe(2)
 
     const ui = await $.ui.mount({ plugin: 'mission-band', surface: 'terminal', component: 'AbovePrompt', props: ABOVE_PROMPT(80, 13) })
     expect(await ui.find({ type: 'Text', text: 'to-acceptance（1 條）' })).toBeDefined()
@@ -2789,12 +2825,14 @@ describe('acceptance refresh', () => {
     const run = (command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: PRESENTATION })
 
     await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+    // mission-start 自己也會先掃一次（見「missing issue iid notice」那組測試），那次掃到
+    // 的 meta.mission 還是空字串對不上，不算數；listCalls 因此從 1 起算，不是 0。
     await run('mission-start', 'tour-notes')
     missionName = Object.keys((storeMap.get('missions') as Record<string, unknown>) ?? {})[0] ?? ''
     metaMission = missionName
 
     await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-    expect(listCalls).toBe(1)
+    expect(listCalls).toBe(2)
 
     const ui1 = await $.ui.mount({ plugin: 'mission-band', surface: 'terminal', component: 'AbovePrompt', props: ABOVE_PROMPT(80, 13) })
     expect(await ui1.find({ type: 'Text', text: 'to-acceptance（1 條）' })).toBeDefined()
@@ -2804,7 +2842,7 @@ describe('acceptance refresh', () => {
     // 任務自己的那份，tryCachedPath 要判定快取失效，退回重新掃一次目錄。
     metaMission = '別的任務'
     await $.turn.complete({ answer: '', durationMs: 2, isAborted: false, turnId: 't2', reason: 'answer' })
-    expect(listCalls).toBe(2)
+    expect(listCalls).toBe(3)
 
     // 重掃一次還是同一份檔案、但 meta.mission 還是對不上，一樣配不到——變成 exists:false。
     const ui2 = await $.ui.mount({ plugin: 'mission-band', surface: 'terminal', component: 'AbovePrompt', props: ABOVE_PROMPT(80) })
@@ -3033,6 +3071,9 @@ describe('acceptance refresh', () => {
 
     await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
     await run('mission-start', 'tour-notes')
+    // mission-start 自己會先掃一次 .claude/specs（見「missing issue iid notice」那組測試）；
+    // 這裡要驗證的是 tool.call 那一步不該另外多掃，跟 mission-start 的掃描是兩件事，先清零。
+    fsListCalled = false
     await $.tool.call({ tool: 'Write', file_path: worktreeAcceptancePath, content: 'x' })
 
     expect(logs.some(text => text.includes('worktree') && text.includes(worktreeAcceptancePath))).toBe(true)

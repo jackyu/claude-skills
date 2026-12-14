@@ -10,7 +10,7 @@ background: false
 
 清單格式以 `~/.claude/skills/_shared/acceptance/format.md` 為準，先讀它。這個 skill 只寫清單的 `結果`、`回歸入庫`、`整體回歸`、meta 的 `branch`，其他欄位是 `/to-acceptance` 的，不要改。
 
-**用法**：`/verify-acceptance [key] [--all] [--only AC-1,AC-3] [--no-regression] [--regression-only] [--journeys <名稱,...>] [--branch <分支>] [--target <分支>] [--spec-ok] [--rebase-ok]`
+**用法**：`/verify-acceptance [key] [--all] [--only AC-1,AC-3] [--no-regression] [--regression-only] [--journeys <名稱,...>] [--branch <分支>] [--target <分支>] [--spec-ok] [--rebase-ok] [--shots-ok]`
 
 **這個 skill 在 subagent 裡跑**（frontmatter `context: fork`）：驗收要起 app、讀大量輸出，放在主對話會讓之後每一次呼叫都重讀這些內容。subagent 中途問不了使用者，所以遇到要使用者決定的地方，一律停下來把問題寫進回報、結束這一輪，使用者回答後帶對應的旗標重跑。Step 7 的回報是主對話唯一看得到的內容，要能單獨讀懂。
 
@@ -19,7 +19,7 @@ background: false
 - `--regression-only` 只跑整體回歸、重記 SHA：rebase 之後條目不用重驗時用。跳過 Step 1、3、4、5 和 Before，條目結果沿用上一輪。跟 `--all`、`--only`、`--no-regression` 一起給就停下來回報「`--regression-only` 不能跟 <旗標> 一起用」，結束
 - `--journeys <名稱,...>` 指定 Step 6 整體回歸要跑哪些。admin 寫 `~/.claude/skills/verify-admin/journeys/` 底下的檔名、不帶 `.json`（例：`case-status-panel`）。client 寫 `~/.claude/skills/verify-client/features/` 底下的檔名、不帶 `.md`，選了一份 feature 就跑它 Driving 段落的每一條指令。逗號分隔，`all` 代表全部。同一個名稱在 admin、client 都有時，要加前綴 `admin:`／`client:`，沒加就停下回報，結束。名稱找不到就停下回報「找不到 journey：<名稱>」並列出候選清單，結束。跟 `--no-regression` 一起給就停下回報「`--journeys` 不能跟 `--no-regression` 一起用」，結束。沒給 `--journeys`、清單有 `- 回歸名單：` 那行時，就沿用那份名單（format.md「回歸名單」）
 - 不 commit、不 push。驗收過程發現程式要改，回報給使用者，回實作階段修
-- `--branch`、`--target`、`--spec-ok`、`--rebase-ok` 是回答停下來的問題用的，見 Step 0 第 3～5、7 點
+- `--branch`、`--target`、`--spec-ok`、`--rebase-ok`、`--shots-ok` 是回答停下來的問題用的，見 Step 0 第 3～5、7 點
 - verify-admin／verify-client 放在使用者層 `~/.claude/skills/verify-{admin,client}/`，不在 repo 裡：drive 腳本、journey、情境、feature 檔都在那裡讀寫，不跟功能進 MR
 - 條目全過、`<wt>` 沒有未提交改動、也給了 `--journeys` 時，同一輪就會跑完整體回歸；`<wt>` 有未提交改動就跳過整體回歸，請使用者 commit 後再跑一次，記下的 SHA 才是最後要進 MR 的那一個。條目都已經過、只差整體回歸時，可以改用 `--regression-only`
 
@@ -45,11 +45,12 @@ background: false
 6. **分支狀態**：
    - `~/.claude/skills/verify-admin/scripts/launch.sh`（client 換成 `verify-client`）不存在 → 截圖類先記成 `受阻｜使用者層沒有 verify-<app> skill`。`--regression-only` 不改條目，改寫 `整體回歸：受阻｜使用者層沒有 verify-<app> skill` 後結束
    - 未提交改動：`git status --porcelain --untracked-files=no` 有東西，或 `git status --porcelain -- apps packages` 有未追蹤檔 → 提醒驗收跑的是含未提交改動的版本
-7. **`--regression-only` 開跑前先擋四種情況**，都是停下來回報、結束，不起 app：
+7. **`--regression-only` 開跑前先擋五種情況**，都是停下來回報、結束，不起 app：
    - 第 6 點判斷 `<wt>` 有未提交改動 →「有未提交改動，SHA 記了也對不上實際跑的程式碼：請先 commit 再重跑」
    - 有條目結果不是 `通過`（`受阻` 而且 `驗不了時` 是 `可後補` 的不算），或有條目是 `回歸入庫：待寫` →「還有 AC-n 沒驗完或回歸沒入庫，先用預設模式跑」
    - 沒給 `--journeys`、清單也沒有 `回歸名單` →「請用 `--journeys` 指定要跑的回歸」，並附候選清單（格式見 Step 6）
    - `needsRebase` 而且沒有 `--rebase-ok` →「分支跟 <baseRef> 有衝突，rebase 後 SHA 會變、這輪回歸會作廢：先 rebase 再跑；確定要先跑就加 `--rebase-ok`」
+   - 截圖過期：沒有 `--shots-ok` 時，逐條找結果帶 `拍攝於 <SHA>`、而且 SHA 不是 HEAD 的條目，各跑一次 `cd <wt> && SHOT_APP=<meta app> ~/.claude/skills/_shared/acceptance/shot-check.sh <SHA> "$(git merge-base HEAD <baseRef>)"; echo "exit=$?"`（meta 沒有 `app` 或是 `both` 就拿掉 `SHOT_APP=<meta app>`）。任一條 exit 1、exit 2，或拍攝於寫著 `（有未提交改動）` → 全部跑完後一次列出這些條目和各自 CHANGED 的檔：「這幾條截圖拍在舊 SHA，之後分支改了上面的檔。要換的先用 `--only AC-n,…` 重拍，再跑回歸，不然重拍會把這輪回歸改回未跑；其餘確定可以沿用，就加 `--shots-ok`」。全部 exit 0 才往下
 8. **`.env` 先檢查**：依 meta `app`（`both` 就兩個都看），`<wt>/apps/<app>/.env` 不存在、而且這一輪有截圖類條目或要跑 Step 6 → 立刻停下來，回報「請你執行 `! cp <main>/apps/<app>/.env <wt>/apps/<app>/.env`，再重跑」，結束。不要先跑測試類條目再回頭，缺 `.env` 的那一輪幾乎都得整輪重跑
 9. **證據目錄**：`<main>/.claude/verify-evidence/<key>/`，沒有就建
 10. **列出要跑的條目**和各自的證據類型，給使用者看一眼就開始，不用等確認。`--regression-only` 改列這輪要跑的 journey（註明來自 `--journeys` 還是清單的 `回歸名單`），並註明條目結果沿用上一輪、這一輪不重驗
@@ -200,6 +201,7 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 - 任何一條的結果變了，`整體回歸` 改回 `未跑`
 - 用 Edit 改 `- 結果：` 那一行。每條的結果行常常長得一樣，old_string 要連同上一行 `- 來源：…` 一起帶上才唯一。Edit 失敗會報錯，所以每條不用 Read 回來；Step 7 收尾前用一次 `grep -n '^- 結果：\|^- 回歸入庫：\|^- 整體回歸：\|^- 回歸名單：' <清單>` 一起核對
 - 新的結果跟原本一字不差就不用改，也不算「結果變了」
+- **規格裡的待查句**：某條判成 `通過`、寫回清單之後，meta `spec` 不是 null 就跑 `grep -nE '未深查|待確認|再決定|待驗證' <main>/.claude/specs/<spec>`。命中的句子講的正好是這條 AC 驗的事，就記下行號、原句，以及改成驗出來結論的建議句，留到 Step 7 回報。不停、不算失敗，也不在這裡改規格或 `specMtime`。例：規格寫「加密頁辨識（未深查）…實作時先跑一次再決定」，AC 驗過後就建議改成實測得到的辨識方式
 
 ## Step 5：回歸入庫
 
@@ -245,6 +247,7 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 - 回歸入庫改了哪些檔；`<wt>` 有未提交改動時請使用者 commit 後再跑一次；整體回歸的結果
 - 整體回歸跑了哪幾份（照名稱列，註明來自 `--journeys` 還是 `回歸名單`）；沒跑的話附候選清單；跳過是因為 `needsRebase` 時寫明
 - `--regression-only`：只報整體回歸的結果和記下的 SHA，並附一句「條目結果沿用上一輪；rebase 帶進的改動會影響某條的話，改用預設模式重跑那幾條（`--only AC-n`）」
-- 整體回歸通過、分支已經有開著的 MR 時，附這行讓主對話同步 MR 描述：`~/.claude/scripts/gitlab/mr-evidence-sync.sh "<專案路徑>" <MR 號> --acceptance <清單絕對路徑> --only regression`（品質關卡也重跑過就改帶 `--summary <summary.txt>`、拿掉 `--only regression`）。exit 4 或描述其他段落也過時了，才改用 fe-mr-generator 重產
+- 整體回歸通過、分支已經有開著的 MR 時，附這行讓主對話同步 MR 描述：`~/.claude/scripts/gitlab/mr-evidence-sync.sh "<GitLab 專案路徑，例：fugle/brokerage-service-development/r-securities/rsc-frontend>" <MR 號> --acceptance <清單絕對路徑> --only regression`（品質關卡也重跑過就改帶 `--summary <summary.txt>`、拿掉 `--only regression`）。exit 4 或描述其他段落也過時了，才改用 fe-mr-generator 重產
 - Step 3 在使用者層新增、但沒進回歸入庫的檔（例：條目未過時新增的 client 情境），請使用者決定留不留
 - Before 跟「改動前」描述對不上的條目，附改寫好的句子；`推測：` 已被 Before 證實的條目
+- Step 4 記下的規格待查句：逐句列 AC 編號、規格行號、原句、建議改寫，問使用者要不要改。使用者同意後，主對話照順序做三件事：`cp <規格> <證據目錄>/spec-backup-<YYYYMMDDHHmm>.md` 備份、改規格、同一輪用 format.md 的指令把清單 meta `specMtime` 更新成改完的 mtime。`specMtime` 沒跟著改，下一輪會被 Step 0 第 5 點當成規格改過而擋下

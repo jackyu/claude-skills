@@ -13,12 +13,13 @@ import {
   isSpecStale,
   looksLikeAcceptanceFileWrite,
   looksLikeWorktreeAcceptanceFileWrite,
+  matchingAcceptanceFileNames,
   parseAcceptance,
   parseAcceptanceMeta,
   pickAcceptanceFileForMission,
   withOverallSkipped,
 } from './acceptance'
-import { findBoundMission } from './model'
+import { findBoundMission, numericAcceptanceKeyFromPath } from './model'
 import { currentBinding, loadMissions, mutate, runStep } from './store'
 
 const SPECS_DIR_NAME = '.claude/specs'
@@ -69,7 +70,12 @@ async function scanForMission($: EngineInterface, repoRoot: string, missionName:
   }
 
   const picked = pickAcceptanceFileForMission(candidates, missionName)
-  const match = picked === undefined ? undefined : candidates.find(candidate => candidate.name === picked)
+  if (picked === undefined) {
+    const matches = matchingAcceptanceFileNames(candidates, missionName)
+    if (matches.length > 1) $.ui.log(`mission-band: 任務「${missionName}」對到好幾份驗收清單：${matches.join('、')}，不猜，手動確認後保留一份`)
+    return undefined
+  }
+  const match = candidates.find(candidate => candidate.name === picked)
   return match === undefined ? undefined : { path: `${specsDir}/${match.name}`, text: match.text }
 }
 
@@ -87,6 +93,16 @@ export async function resolveAcceptance($: EngineInterface, repoRoot: string, mi
   }
 
   return scanForMission($, repoRoot, missionName)
+}
+
+/**
+ * /mission-start 當下任務剛建立、mission.acceptance 一定是空的，不能只看那個欄位判斷要不要
+ * 提醒「沒有 issue 號」（見 hooks/model.ts 的 withMissingIssueIidNotice）；掃一次 .claude/specs，
+ * 找到 meta.mission 對得上這個任務名、檔名 key 又是純數字的那份，才算真的補得上 issue 號。
+ */
+export async function hasNumericAcceptanceKeyMatch($: EngineInterface, repoRoot: string, missionName: string): Promise<boolean> {
+  const resolved = await resolveAcceptance($, repoRoot, missionName, undefined)
+  return resolved !== undefined && numericAcceptanceKeyFromPath(resolved.path) !== undefined
 }
 
 function toSummary(resolved: Resolved | undefined, now: number): MissionAcceptance {

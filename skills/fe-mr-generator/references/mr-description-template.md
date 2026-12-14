@@ -9,7 +9,7 @@
 ````markdown
 ## 🔗 關聯
 
-- **Issue**: Closes #{{ ISSUE_ID }}
+- **Issue**: {{ Closes／Related to }} #{{ ISSUE_ID }}
 - **Subtask**: {{ SUBTASK_NAME }}
 - **PM Issue**: {{ PM_ISSUE_ID }}
 
@@ -69,7 +69,7 @@
 
 | 段落 | 規則 |
 |------|------|
-| 關聯 | 這個 MR 做完就能關票才寫 `Closes #id`；只做一部分、或關聯的是追蹤票，寫 `Related to #id`。Subtask、PM Issue 沒有就整行刪掉 |
+| 關聯 | 有驗收清單時，每條沒刪除的 AC 結果都是 `通過`（含 `通過｜只驗前端`）才寫 `Closes #id`。只要有一條不是——後補、受阻、交給其他 issue 驗，或還沒驗完——就寫 `Related to #id`：`Closes` 會在合併時自動關票，沒驗完的 AC 就沒人追了。沒有清單時，這個 MR 做完就能關票才寫 `Closes #id`；只做一部分、或關聯的是追蹤票，寫 `Related to #id`。Subtask、PM Issue 沒有就整行刪掉 |
 | 為什麼要這樣做 | 讓不了解需求背景的人也能看懂 context。不寫解題過程 |
 | Summary | 一張圖講清楚就不要放兩張。前端 UI 改動優先用 component tree 或 diff 形式的 component tree |
 | Merge Danger | one-way door＝難以回退（刪資料、改對外契約、資料遷移）；two-way door＝revert 就能回復 |

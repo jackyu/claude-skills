@@ -261,9 +261,15 @@ export function looksLikeWorktreeAcceptanceFileWrite(filePath: string): boolean 
   return WORKTREE_ACCEPTANCE_FILE_PATH_PATTERN.test(filePath)
 }
 
-/** 在 `.claude/specs` 掃到的候選檔案裡，找 meta.mission 等於這個任務名的那一份；找不到就是 undefined。 */
+/** 在 `.claude/specs` 掃到的候選檔案裡，meta.mission 等於這個任務名的那些；可能不只一份。 */
+export function matchingAcceptanceFileNames(entries: readonly { name: string; text: string }[], missionName: string): string[] {
+  return entries.filter(entry => isAcceptanceFileName(entry.name) && parseAcceptanceMeta(entry.text).mission === missionName).map(entry => entry.name)
+}
+
+/** 剛好對到一份才回那份；零份或對到好幾份都回 undefined——好幾份時不猜，呼叫端改用 matchingAcceptanceFileNames 列出來請使用者確認。 */
 export function pickAcceptanceFileForMission(entries: readonly { name: string; text: string }[], missionName: string): string | undefined {
-  return entries.find(entry => isAcceptanceFileName(entry.name) && parseAcceptanceMeta(entry.text).mission === missionName)?.name
+  const matches = matchingAcceptanceFileNames(entries, missionName)
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 /** spec 檔現在的 mtime 比 meta 記的 specMtime 晚（取到整秒比較）才算改過；meta 沒有 specMtime 就不判斷。 */

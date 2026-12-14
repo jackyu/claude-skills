@@ -56,7 +56,7 @@ pr 的段落順序是 Summary → Evidence → Merge Danger；這個 skill 刻�
 
 依照 `references/mr-description-template.md`，五段依序是：
 
-1. **關聯**：決定 `Closes` 還是 `Related to`；後端票、追蹤票這類其他關聯可以另列一行
+1. **關聯**：決定 `Closes` 還是 `Related to`，判準見模板「段落規則」的關聯那列：有驗收清單時先讀清單，AC 全部 `通過` 才寫 `Closes`。後端票、追蹤票這類其他關聯可以另列一行
 2. **為什麼要這樣做**：2–3 句背景與動機
 3. **Summary**：照 pr 的規則挑最小的圖
 4. **Merge Danger**：Door（one-way／two-way）與 Blast Radius
@@ -79,7 +79,7 @@ pr 的段落順序是 Summary → Evidence → Merge Danger；這個 skill 刻�
     - 關卡有非 0、但重跑全綠時，在「品質關卡：」那行下面另起一段寫失敗說明（哪個檔、為什麼判成負載），這段 `mr-evidence-sync.sh` 不會動
     - /push 傳來「使用者已跳過整體回歸」（mission-band 的 `verify-acceptance/overall` 已跳過）時，寫 `整體回歸：已跳過（<SHA 前 9 碼>）：<N> 條通過、<M> 條失敗，<失敗原因一句白話>`，數字和原因照清單的整體回歸那行；清單沒有跑過的紀錄就寫 `整體回歸：已跳過，沒有跑`。「已跳過」是使用者裁定不擋合併，跟待補不同
     - 其他狀態寫 `整體回歸：待補`
-    - 截圖是主 checkout 的本機檔案，MR 上要看得到得先上傳（`~/.claude/scripts/gitlab/mr-upload-evidence.sh`）。這個 skill 不上傳：先用 inline code 寫證據檔路徑、標「待上傳」，提醒使用者或 /push 處理。這是下面「不寫路徑」規則的例外，上傳換成圖片後路徑就不見了
+    - 截圖是主 checkout 的本機檔案，MR 上要看得到得先上傳（`~/.claude/scripts/gitlab/mr-upload-evidence.sh`）。這個 skill 不上傳：每張截圖逐字寫成 `` `<證據檔路徑>`（待上傳；<說明>） ``（說明可省略，寫成 `` `<路徑>`（待上傳） ``），這是上傳腳本唯一認得的格式，寫成「待上傳：`<路徑>`」這類變體會讓腳本報錯、不上傳。提醒使用者或 /push 處理。這是下面「不寫路徑」規則的例外，上傳換成圖片後路徑就不見了
   - **沒有清單**：列對話裡實際有的證據；沒有就寫「待補：缺 <什麼>」
 - **詞彙**：專案有 `GLOSSARY.md` 就用裡面的領域詞
 
@@ -90,6 +90,8 @@ pr 的段落順序是 Summary → Evidence → Merge Danger；這個 skill 刻�
 - **description 最後一行固定附隱形標記** `<!-- mr:fe-mr-generator -->`。`mr-create.sh`、`mr-update.sh` 和 PreToolUse hook 都會檢查它，缺了會擋下建立 MR
 
 ### Step 7: 輸出結果
+
+輸出前先把 description 寫成檔，跑 `python3 -I ~/.claude/scripts/gitlab/_html_tag_guard.py <檔>`。它印出的每一行是 `<行號>	<標籤>`：GitLab 會把那個角括號當 HTML 吃掉，`mr-create.sh`／`mr-update.sh` 也會擋。把印出來的每一處用反引號包起來，重跑到完全沒有輸出才算過（這支腳本 exit code 固定是 0，只看 stdout）。
 
 把 Title 和 Description 用一個 markdown code block 包起來輸出：
 
@@ -107,6 +109,7 @@ pr 的段落順序是 Summary → Evidence → Merge Danger；這個 skill 刻�
 
 1. Evidence 有「待補」的話，合併前要補上（可以先開 draft MR）；「後補」不擋合併，列成後續待辦即可
 2. 需要閱讀地圖（diff 上的 inline 導覽註解）時跑 `/mr-reading-map <MR 號>`，這個 skill 不產
+3. 因為驗收清單有 AC 沒通過而把關聯寫成 `Related to` 時，列一句：「因為 AC-x 後補，用 Related to；全部驗完要手動關 issue」。AC-x 換成實際的編號，受阻或交給其他 issue 驗的就把「後補」換成實際狀態
 
 ## 語氣與表達規範
 

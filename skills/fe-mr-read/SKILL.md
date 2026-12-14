@@ -98,7 +98,7 @@ disable-model-invocation: true
    - `merged` → 寫合併日期
    - `opened`（含 Draft）→ 標「草稿，MR 未合併」
    - `closed` → 標「MR 已關閉、未合併」，加一段「為什麼被放棄」
-7. **寫進 Heptabase**：`ToolSearch select:mcp__heptabase-mcp__create_object` 載入工具，`objectType: card` 建卡；第一行 h1 標題、第二行 `#標籤`；表格一律包 `<hepta-table tokenId="new" hasColumnHeader="true">…</hepta-table>`，多張用 `new-0`、`new-1`。MCP 不在或建卡失敗就落 `<repo 根目錄>/.claude/notes/<project_name>/mr-read-<iid>-<YYYY-MM-DD>.md`，拿掉 `<hepta-table>` 標籤。寫完 re-read 確認才回報「已寫入」
+7. **寫進 Heptabase**：用 heptabase MCP 的 `create_object` 工具（Claude Code 先用 `ToolSearch select:mcp__heptabase-mcp__create_object` 載入；Codex 直接呼叫）以 `objectType: card` 建卡；第一行 h1 標題、第二行 `#標籤`；表格一律包 `<hepta-table tokenId="new" hasColumnHeader="true">…</hepta-table>`，多張用 `new-0`、`new-1`。MCP 不在或建卡失敗就落 `<repo 根目錄>/.claude/notes/<project_name>/mr-read-<iid>-<YYYY-MM-DD>.md`，拿掉 `<hepta-table>` 標籤。寫完 re-read 確認才回報「已寫入」
 
 筆記寫完，對話只給 3 句摘要＋卡片標題或檔案路徑。
 

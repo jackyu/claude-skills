@@ -18,7 +18,9 @@ const ACCEPTANCE_RESOLVED_PATH_KEY_PATTERN = /acceptance-([^/]+)\.md$/
 const ALL_DIGITS_PATTERN = /^\d+$/
 const SESSION_BINDING_PREFIX = 'session:'
 const STORE_SIZE_WARNING_BYTES = 2 * 1024 * 1024
-const MISSING_ISSUE_IID_NOTICE = '這個任務名稱沒有 issue 號，freeze-spec 會偵測不到；用 /mission-rename <名稱> #<iid> 補上'
+const MISSING_ISSUE_IID_NOTICE = '名稱沒有 #<issue>，也找不到 meta.mission 對得上的驗收清單；建好清單後會從檔名補上 issue 號'
+const FREEZE_SPEC_ID = 'freeze-spec'
+const FREEZE_SPEC_PENDING_NOTICE = '規格還沒凍結到 issue：跑 /push（MR 已合併時只會補凍結規格），或 /mission-skip freeze-spec <理由>'
 
 /** 推進到 stageIndex 時要寫回的完整陣列；補齊中間缺的 index，避免陣列有洞。 */
 function withStageEnteredAt(mission: Mission, stageIndex: number, now: number): number[] {
@@ -98,6 +100,12 @@ export function issueIidFromMissionName(name: string): string | undefined {
   return ISSUE_SUFFIX_PATTERN.exec(name)?.[1]
 }
 
+/** 驗收清單路徑的檔名 key；只有純數字才回傳（能當 issue 號用），使用者自己取的短名（例如 acceptance-tour-notes.md）不算。 */
+export function numericAcceptanceKeyFromPath(path: string): string | undefined {
+  const key = ACCEPTANCE_RESOLVED_PATH_KEY_PATTERN.exec(path)?.[1]
+  return key !== undefined && ALL_DIGITS_PATTERN.test(key) ? key : undefined
+}
+
 /**
  * 名稱結尾的 #<issue 號> 優先；沒有的話，驗收清單已經解出來、檔名的 key 是純數字才當 issue
  * 號用（使用者自己取的短名，例如 acceptance-tour-notes.md，不能當 issue 號）。
@@ -107,17 +115,22 @@ export function issueIidForMission(name: string, mission: Mission): string | und
   if (fromName !== undefined) return fromName
 
   const path = mission.acceptance?.resolvedPath
-  const key = path === undefined ? undefined : ACCEPTANCE_RESOLVED_PATH_KEY_PATTERN.exec(path)?.[1]
-  return key !== undefined && ALL_DIGITS_PATTERN.test(key) ? key : undefined
+  return path === undefined ? undefined : numericAcceptanceKeyFromPath(path)
 }
 
-/** mission-start／mission-restore 寫入成功後，接到綁在這個 binding 的任務身上；查不到 issue 號才補一行提醒。 */
-export function withMissingIssueIidNotice(outcome: CommandOutcome, binding: string): CommandOutcome {
+/**
+ * mission-start／mission-restore 寫入成功後，接到綁在這個 binding 的任務身上；查不到 issue 號
+ * 才補一行提醒。mission-start 當下任務剛建立，mission.acceptance 一定是空的，光看這個欄位一定
+ * 會誤報，所以呼叫端要先掃過一輪 .claude/specs（見 hooks/acceptance-events.ts 的
+ * hasNumericAcceptanceKeyMatch），用 hasAcceptanceList 把掃描結果帶進來；mission-restore 的
+ * 任務本來就有累積的 mission.acceptance，不用額外掃描，傳 false 即可。
+ */
+export function withMissingIssueIidNotice(outcome: CommandOutcome, binding: string, hasAcceptanceList: boolean): CommandOutcome {
   if (!outcome.ok) return outcome
   const bound = findBoundMission(outcome.missions, binding)
   if (bound === undefined) return outcome
   const [name, boundMission] = bound
-  if (issueIidForMission(name, boundMission) !== undefined) return outcome
+  if (issueIidForMission(name, boundMission) !== undefined || hasAcceptanceList) return outcome
   return { ...outcome, text: `${outcome.text}\n${MISSING_ISSUE_IID_NOTICE}` }
 }
 
@@ -292,6 +305,17 @@ export function skipNode(missions: Missions, binding: string, nodeId: NodeId, re
 }
 
 /**
+ * freeze-spec 不是 requiredWhen（MR 合併時沒凍結規格仍然可以進下一階段，只是提醒），所以
+ * 這裡只看節點狀態、不影響 nextStage 能不能推進；done 或 skip 都不用提醒。
+ */
+function freezeSpecPendingNotice(stage: MissionStage, mission: Mission): string | undefined {
+  const node = stage.nodes.find(n => n.id === FREEZE_SPEC_ID)
+  if (node === undefined) return undefined
+  const [state] = nodeStates([node], mission)
+  return state !== undefined && state.status !== 'done' && state.status !== 'skip' ? FREEZE_SPEC_PENDING_NOTICE : undefined
+}
+
+/**
  * 審查階段不吃一般的「節點都做完才能走」規則：要不要進「收尾」看 MR 是不是真的合併了
  * （/mission-review 同步出來的事實），不是節點判斷得出來的——節點全部做完但 MR 還沒合併
  * 一樣要擋住，MR 被關閉沒合併也一樣要擋住，提示改走 /mission-finish --force。
@@ -302,6 +326,7 @@ export function nextStage(missions: Missions, binding: string, flow: MissionFlow
 
   const [name, mission] = bound
   const stage = stageAt(flow, mission.stage)
+  let freezeSpecNotice: string | undefined
 
   if (stage.id === REVIEW_STAGE_ID) {
     if (mission.review?.mrState !== 'merged') {
@@ -312,6 +337,7 @@ export function nextStage(missions: Missions, binding: string, flow: MissionFlow
       const list = pendingRequired.map(s => s.node.id).join('、')
       return { ok: false, text: `MR 已合併，但還要處理 ${list}：開好後續票或確定不用，都打 /mission-skip ${list} <理由>，再跑 /mission-next` }
     }
+    freezeSpecNotice = freezeSpecPendingNotice(stage, mission)
   } else {
     const states = nodeStates(stage.nodes, mission)
     const pending = states.filter(isBlocking)
@@ -343,7 +369,8 @@ export function nextStage(missions: Missions, binding: string, flow: MissionFlow
     : enteringLast
       ? `${entered}\n先不要 /clear：/retro 要回顧這段對話`
       : `${entered}\n建議先 /clear 再開始：任務綁在 worktree 路徑，清掉對話不會斷線，下一個階段從小的上下文開始累積；需要帶著前面的討論就改用 /compact`
-  return { ok: true, missions: { ...missions, [name]: updated }, text }
+  const textWithFreezeSpecNotice = freezeSpecNotice === undefined ? text : `${text}\n${freezeSpecNotice}`
+  return { ok: true, missions: { ...missions, [name]: updated }, text: textWithFreezeSpecNotice }
 }
 
 export function finishMission(

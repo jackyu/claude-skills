@@ -867,7 +867,7 @@
       <thead><tr><th>步驟</th><th>做什麼</th><th>怎麼算完成</th><th>不需要時</th></tr></thead>
       <tbody>
         <tr><td><code>open-mr</code></td><td>打 /push 開 MR</td><td>偵測到本專案的 MR 網址</td><td>必做（這個階段的節點不會直接擋 /mission-next，見下方備註）；真的不需要可 <code>/mission-skip open-mr 理由</code></td></tr>
-        <tr><td><code>freeze-spec</code></td><td>/push 開完 MR 會自動把 spec 凍結到 issue 留言；已經開過就再跑一次 /push 選「僅推送」補發</td><td>偵測到對任務 issue 留言</td><td>留言發了還沒打勾，多半是任務名稱沒有 issue 號：<code>/mission-rename</code> 補上；真的沒有 issue 或 spec 才 <code>/mission-skip freeze-spec 理由</code></td></tr>
+        <tr><td><code>freeze-spec</code></td><td>/push 開完 MR 會自動把 spec 凍結到 issue 留言；已經開過就再跑一次 /push 選「僅推送」補發</td><td>偵測到對任務 issue 留言</td><td>留言發了還沒打勾，先確認是不是只跑了 <code>--dry-run</code>（dry-run 不算）；還是沒打勾，再檢查任務名稱是不是沒有 issue 號：<code>/mission-rename</code> 補上；真的沒有 issue 或 spec 才 <code>/mission-skip freeze-spec 理由</code>。MR 合併時這裡還沒打勾，/mission-next 只會提醒、不會擋</td></tr>
         <tr><td><code>mr-reading-map</code></td><td>打 /mr-reading-map &lt;MR 號&gt; 在 diff 上發導覽註解、把閱讀地圖插進 MR 描述；skill 會先判斷需不需要，不需要會直接告訴你，發完會告訴你下一步</td><td>呼叫過 /mr-reading-map（判斷不需要也算）</td><td>確定不需要：<code>/mission-skip mr-reading-map 理由</code>；MR 已核准還沒跑會自動顯示成已跳過</td></tr>
         <tr><td><code>await-review</code></td><td>等同事看過之後打 /mission-review 同步</td><td>同步到第一則別人的回饋，或 MR 已經 approved</td><td>必做（這個階段的節點不會直接擋 /mission-next，見下方備註）；真的不需要可 <code>/mission-skip await-review 理由</code></td></tr>
         <tr><td><code>followup</code>（選做）</td><td>有收進後續票的項目時，開這張功能票的後續 RD 票，從原分支切 stacked 分支開新任務、開 draft MR 接著做，不等原 MR 合併；原 MR 有修正就 merge 進來，不 rebase；後續 MR 一樣照「第一輪整支、修完只審修正」</td><td>選做節點，不擋流程；偵測不到完成，開好或確定不用都用 skip 收掉</td><td>沒有後續項目：<code>/mission-skip followup 理由</code></td></tr>

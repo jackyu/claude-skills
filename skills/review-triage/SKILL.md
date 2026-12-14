@@ -1,6 +1,6 @@
 ---
 name: review-triage
-description: 在 code review 交回 finding、reviewer 在 MR 留言、或審別人 MR 自己列出 finding 之後，派人修正、回覆或留言之前，逐筆判定：先分成指出 bug／質疑前提／改善／提問／風格五類，改善與範圍外的新 finding 收進這張功能票的後續票；指出 bug 的標重現層級、從真實入口複核可達性、必要時用 verify-admin／verify-client 實跑，判成確認／待驗證／撤銷／防禦性建議；質疑前提的追出處、交使用者決定。修正後重跑時核對上一輪確認的有沒有關掉，並抓出「在修上一輪修法」的訊號。由主對話把原始 finding 或 reviewer 留言照貼存成 <main>/.claude/verify-evidence/<key>/review-findings-r<N>.md（含 meta）後呼叫，存檔前先讀本檔「主對話的準備」。
+description: 在 code review 交回 finding、reviewer 在 MR 留言、或審別人 MR 自己列出 finding 之後，派人修正、回覆或留言之前，逐筆判定：先分成指出 bug／質疑前提／改善／提問／風格五類，改善與範圍外的新 finding 收進這張功能票的後續票；指出 bug 的標重現層級、從真實入口複核可達性、必要時用 verify-admin／verify-client 實跑，判成確認／待驗證／撤銷／防禦性建議；質疑前提的追出處、交使用者決定。修正後重跑時核對上一輪確認的有沒有關掉，並抓出「在修上一輪修法」的訊號。由主對話把原始 finding 或 reviewer 留言照貼存成 <main>/.claude/verify-evidence/<key>/review-findings-r<N>.md（含 meta）後呼叫（reviewer 留言用 scripts/prep-reviewer-findings.py 一行產好），存檔前先讀本檔「主對話的準備」。
 context: fork
 background: false
 ---
@@ -21,7 +21,7 @@ background: false
    - 開頭 meta：來源（`ai-review`、`reviewer` 或 `others-mr`）、審查範圍（第一輪是 `<base>...HEAD`，修正輪是 `<上一輪 HEAD>..HEAD`）、worktree 絕對路徑、base（預設 `origin/<預設分支>`）、目前 HEAD SHA、spec 與驗收清單路徑（沒有就寫無）；來源是 reviewer 時另附 MR iid
    - 來源是 `others-mr`（審別人的 MR）時：`<key>` 用 `mr-<iid>`；worktree 改寫成「本機能讀到這個 MR 的目錄」，HEAD 改寫成 MR 的 head SHA；另附 MR iid、R1 標的高風險區
    - `ai-review`：每道審查一節，**原文照貼**（Pocock code-review、Codex 的回報），標明來源
-   - `reviewer`：「還沒處理」以 `~/.claude/scripts/gitlab/mr-pending-notes.sh <專案路徑> <iid>` 的輸出為準，不照對話裡記的待回清單；輸出的每則都要進 finding 檔，少收的要寫出理由。每則一節，標 discussion id 與 **note id**、作者、貼在哪個檔案哪一行（inline 的話），**原文照貼**；附件（影片、截圖）列出連結。用 `/mission-review` 同步過的討論串，每串都要列到它最新那則別人的 note
+   - `reviewer`：先跑 `python3 -I ~/.claude/skills/review-triage/scripts/prep-reviewer-findings.py --wt <worktree> --project <GitLab 字面專案路徑> --mr <iid> [--note <id> ...]`，它照下面這段的規則產好整份 finding 檔、最後一行印路徑，exit 0 就直接跳到第 4 步。exit 非 0 時照 stderr 處理，或照下面手寫：「還沒處理」以 `~/.claude/scripts/gitlab/mr-pending-notes.sh <專案路徑> <iid>` 的輸出為準，不照對話裡記的待回清單；輸出的每則都要進 finding 檔，少收的要寫出理由。每則一節，標 discussion id 與 **note id**、作者、貼在哪個檔案哪一行（inline 的話），**原文照貼**；附件（影片、截圖）列出連結。用 `/mission-review` 同步過的討論串，每串都要列到它最新那則別人的 note
    - `others-mr`：fe-mr-review R3 的 finding 原文照貼
    - 不附主對話自己的判斷、實作者的辯護或開發對話
 4. 呼叫 `/review-triage <那個檔的絕對路徑>`
@@ -99,9 +99,10 @@ meta 之後：
 
 1. 輪次、來源、worktree、base、HEAD、finding 檔路徑、是否實跑 UI
 2. ⚠ 訊號（有的話）
-3. 總表：編號、來源（含 note id）、分類、一句話、判定、重現層級
+3. 總表：編號、來源（含 note id）、分類、一句話、判定、重現層級、去向。去向先填「同一張 MR」「後續票（待開）」「不改」；後續票開好後，主對話把「待開」換成票號（例 `#506`）
 4. 每筆細節：照 Step 3、Step 4 的「必附」
 5. 上一輪確認項的關閉狀態（修正輪才有）
+6. 後續票累計：這一輪和前幾輪報告裡去向是後續票的全部列在這裡（編號、一句話、去向），前幾輪已經開票的帶票號，這一輪修掉的拿掉並寫一句原因。這段是 followup 的唯一清單，問「還有哪些 followup」只讀最新一輪的這段
 
 ## Step 7：回報主對話
 
@@ -120,6 +121,8 @@ meta 之後：
 | 提問 | 不改 | 回答要點 |
 
 **修在哪裡**：判成確認、還在這張票的 spec 內 → 同一張 MR（修正輪裡落在這一輪修正範圍外的，照 Step 5 交使用者決定）；改善、防禦性建議 → 這張功能票的後續票；超出 spec、要動到別的模組或共用套件 → 另開票；MR 已核准 → 先問使用者。
+
+**範圍跟著 spec 走**：建議動作會讓這張 MR 改到 spec 沒列的檔案或行為時（包括使用者把收進後續票的項目拉回這張 MR），回報附一段「spec 與驗收清單要同步的地方」：引用 spec 要改的原句、建議改法、驗收清單要不要加條目或改操作。主對話在派修之前改好，先 cp 備份 spec，同輪更新驗收清單的 specMtime。
 
 有 ⚠ 或質疑前提時，回報第一行就寫「先停下來，有前提要使用者決定」（`others-mr` 不適用，見下）。
 

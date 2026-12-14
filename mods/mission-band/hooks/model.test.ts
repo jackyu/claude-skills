@@ -505,6 +505,15 @@ describe('nodeStates', () => {
       const m = mission({ stage: 3, events: [{ at: 1, kind: 'product', name: 'issue-note' }] })
       expect(nodeStates(finishNodes, m)[1]?.status).toBe('done')
     })
+
+    // 留言沒打勾最常見的原因是跑了 --dry-run，不是名稱缺 issue 號；提示要先講 dry-run 再講命名。
+    test('hint 先問是不是只跑了 --dry-run，再講任務名稱缺 issue 號的情況', () => {
+      const node = finishNodes[1]
+      if (node === undefined) throw new Error('freeze-spec node not found')
+      const hint = resolveNodeHint(node, mission({ stage: 3 }))
+      expect(hint.indexOf('--dry-run')).toBeGreaterThan(-1)
+      expect(hint.indexOf('--dry-run')).toBeLessThan(hint.indexOf('issue 號'))
+    })
   })
 
   describe('doneWhen acceptance-file (to-acceptance)', () => {
@@ -869,29 +878,37 @@ describe('issueIidForMission', () => {
 })
 
 describe('withMissingIssueIidNotice', () => {
-  test('appends the rename notice when the bound mission has no resolvable issue iid', () => {
+  test('appends the notice when the bound mission has no resolvable issue iid and no acceptance list was found', () => {
     const missions: Missions = { '1022-ctbc-layout': mission({ name: '1022-ctbc-layout' }) }
-    const outcome = withMissingIssueIidNotice({ ok: true, missions, text: '已建立任務「1022-ctbc-layout」' }, '/repo')
+    const outcome = withMissingIssueIidNotice({ ok: true, missions, text: '已建立任務「1022-ctbc-layout」' }, '/repo', false)
     expect(outcome.text).toContain('已建立任務「1022-ctbc-layout」')
-    expect(outcome.text).toContain('這個任務名稱沒有 issue 號')
-    expect(outcome.text).toContain('/mission-rename')
+    expect(outcome.text).toContain('名稱沒有 #<issue>')
+    expect(outcome.text).toContain('找不到 meta.mission 對得上的驗收清單')
   })
 
   test('leaves the text alone when the name itself ends in #<n>', () => {
     const missions: Missions = { '1022-#473': mission({ name: '1022-#473' }) }
-    const outcome = withMissingIssueIidNotice({ ok: true, missions, text: '已建立任務「1022-#473」' }, '/repo')
+    const outcome = withMissingIssueIidNotice({ ok: true, missions, text: '已建立任務「1022-#473」' }, '/repo', false)
     expect(outcome.text).toBe('已建立任務「1022-#473」')
   })
 
   test('leaves the text alone when the acceptance key fills in the issue iid', () => {
     const bound = mission({ name: '1102-bank-account-button', acceptance: { exists: true, resolvedPath: '/repo/.claude/specs/acceptance-482.md', readAt: 0 } })
     const missions: Missions = { '1102-bank-account-button': bound }
-    const outcome = withMissingIssueIidNotice({ ok: true, missions, text: '已建立任務「1102-bank-account-button」' }, '/repo')
+    const outcome = withMissingIssueIidNotice({ ok: true, missions, text: '已建立任務「1102-bank-account-button」' }, '/repo', false)
     expect(outcome.text).toBe('已建立任務「1102-bank-account-button」')
   })
 
+  // mission-start 當下任務剛建立，mission.acceptance 一定是空的，光看那個欄位一定會誤報；
+  // 呼叫端掃過 .claude/specs 找到對得上的清單時，用 hasAcceptanceList 帶進來就不該提醒。
+  test('leaves the text alone when the caller already found a matching acceptance list (hasAcceptanceList)', () => {
+    const missions: Missions = { '1022-ctbc-layout': mission({ name: '1022-ctbc-layout' }) }
+    const outcome = withMissingIssueIidNotice({ ok: true, missions, text: '已建立任務「1022-ctbc-layout」' }, '/repo', true)
+    expect(outcome.text).toBe('已建立任務「1022-ctbc-layout」')
+  })
+
   test('passes a failed outcome through untouched', () => {
-    const outcome = withMissingIssueIidNotice({ ok: false, text: '找不到任務' }, '/repo')
+    const outcome = withMissingIssueIidNotice({ ok: false, text: '找不到任務' }, '/repo', false)
     expect(outcome).toEqual({ ok: false, text: '找不到任務' })
   })
 })
@@ -1472,6 +1489,42 @@ describe('nextStage', () => {
       expect(outcome.missions.demo?.review?.mrState).toBe('merged')
     }
   })
+
+  // freeze-spec 不是 requiredWhen，不會擋 /mission-next；MR 合併時還沒凍結規格只提醒，不擋。
+  test('review stage advance via merge appends a freeze-spec reminder when it is neither done nor skipped', () => {
+    const missions: Missions = {
+      demo: mission({ stage: 3, review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'merged' } }),
+    }
+    const outcome = nextStage(missions, '/repo', NEW_FEATURE_FLOW, 1000, false)
+    expect(outcome.ok).toBe(true)
+    if (outcome.ok) expect(outcome.text).toContain('規格還沒凍結到 issue')
+  })
+
+  test('review stage advance via merge does not mention freeze-spec once the issue-note landed', () => {
+    const missions: Missions = {
+      demo: mission({
+        stage: 3,
+        events: [{ at: 1, kind: 'product', name: 'issue-note' }],
+        review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'merged' },
+      }),
+    }
+    const outcome = nextStage(missions, '/repo', NEW_FEATURE_FLOW, 1000, false)
+    expect(outcome.ok).toBe(true)
+    if (outcome.ok) expect(outcome.text).not.toContain('規格還沒凍結到 issue')
+  })
+
+  test('review stage advance via merge does not mention freeze-spec once it has been skipped', () => {
+    const missions: Missions = {
+      demo: mission({
+        stage: 3,
+        skips: { 'freeze-spec': '沒有 issue，不用凍結' },
+        review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'merged' },
+      }),
+    }
+    const outcome = nextStage(missions, '/repo', NEW_FEATURE_FLOW, 1000, false)
+    expect(outcome.ok).toBe(true)
+    if (outcome.ok) expect(outcome.text).not.toContain('規格還沒凍結到 issue')
+  })
 })
 
 describe('restoreMission', () => {
@@ -1706,7 +1759,14 @@ describe('changing stages inside the worktree', () => {
 
   test('entering the finish stage warns against /clear because /retro reads this conversation', () => {
     const wt = '/main-checkout/.claude/worktrees/1022-feat_473'
-    const merged = mission({ name: '1022-#473', binding: wt, stage: 3, review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'merged' } })
+    // freeze-spec 打勾過（issue-note 事件），這個測試才只看 /clear／/retro 的文字，不混進另一個提醒。
+    const merged = mission({
+      name: '1022-#473',
+      binding: wt,
+      stage: 3,
+      events: [{ at: 1, kind: 'product', name: 'issue-note' }],
+      review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'merged' },
+    })
     const outcome = nextStage({ '1022-#473': merged }, wt, NEW_FEATURE_FLOW, 0, false)
     expect(outcome.ok).toBe(true)
     expect(outcome.text).toBe('已進入「收尾」\n先不要 /clear：/retro 要回顧這段對話')

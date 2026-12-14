@@ -165,7 +165,7 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
         {
           id: 'freeze-spec',
           doneWhen: 'issue-note',
-          hint: '/push 開完 MR 會接著把 spec 凍結到 issue 留言；MR 已經開過就再跑一次 /push 選「僅推送」補發。留言發了還沒打勾，多半是任務名稱沒有 issue 號，用 /mission-rename 補上；真的沒有 issue 或 spec 才 /mission-skip freeze-spec <理由>',
+          hint: '/push 開完 MR 會接著把 spec 凍結到 issue 留言；MR 已經開過就再跑一次 /push 選「僅推送」補發。留言發了還沒打勾，先確認是不是只跑了 --dry-run（dry-run 不算）；還是沒打勾，再檢查任務名稱是不是沒有 issue 號，用 /mission-rename 補上；真的沒有 issue 或 spec 才 /mission-skip freeze-spec <理由>',
         },
         {
           id: 'mr-reading-map',
@@ -187,7 +187,7 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
             (mission.review?.mrState === 'merged'
               ? 'review-triage 有收進後續票的項目：原 MR 已合併，開這張功能票的後續 RD 票，從 origin/main 切新任務接著做。'
               : 'review-triage 有收進後續票的項目：開這張功能票的後續 RD 票，從原分支切 stacked 分支開新任務、開 draft MR 接著做（不等原 MR 合併；原 MR 有修正就 merge 進來，不 rebase；後續 MR 一樣照「第一輪整支、修完只審修正」的審查規則）。') +
-            '要對哪些項目開票，看最新一輪 triage 報告的「後續票累計」段（舊報告沒有這段，就合併每輪總表的「去向」欄和「上一輪項目狀態」）；去向是審查當下判的，開票前用最新程式逐項確認問題還在。spec 寫「收進 #457」的既有問題另外跑 ~/.claude/scripts/gitlab/tracking-pending.sh <專案> <spec> <MR 號> 確認已收。這個節點偵測不到完成，開好後續票或確定不用都 /mission-skip followup <理由>。沒有後續項目就 /mission-skip followup <理由>',
+            '要對哪些項目開票，看最新一輪 triage 報告的「後續票累計」段（舊報告沒有這段，就合併每輪總表的「去向」欄和「上一輪項目狀態」）；去向是審查當下判的，開票前用最新程式逐項確認問題還在。後續票用 ~/.claude/scripts/gitlab/issue-create.sh 開（描述寫成檔案用 --description-file 傳），label 照專案的 docs/agents/issue-tracker.md（專案有設必備 label 時缺了腳本會擋）；milestone 沿用母票，workflow::* 先不掛。spec 寫「收進 #457」的既有問題另外跑 ~/.claude/scripts/gitlab/tracking-pending.sh <專案> <spec> <MR 號> 確認已收。這個節點偵測不到完成，開好後續票或確定不用都 /mission-skip followup <理由>。沒有後續項目就 /mission-skip followup <理由>',
         },
         {
           id: 'review-triage',

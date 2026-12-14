@@ -11,6 +11,7 @@ import {
   isAcceptanceFileName,
   isSpecStale,
   looksLikeAcceptanceFileWrite,
+  matchingAcceptanceFileNames,
   parseAcceptance,
   parseAcceptanceMeta,
   pickAcceptanceFileForMission,
@@ -570,6 +571,25 @@ describe('pickAcceptanceFileForMission', () => {
 
   test('不符合 acceptance-*.md 檔名的候選一律跳過，不解析它的內容', () => {
     expect(pickAcceptanceFileForMission(entries, 'spec-473-foo')).toBeUndefined()
+  })
+
+  test('對到好幾份就不猜，回 undefined', () => {
+    const dup = [
+      { name: 'acceptance-tour-notes.md', text: '<!-- acceptance:meta {"key":"tour-notes","mission":"1024-tour-notes"} -->\n' },
+      { name: 'acceptance-901.md', text: '<!-- acceptance:meta {"key":"901","mission":"1024-tour-notes"} -->\n' },
+    ]
+    expect(pickAcceptanceFileForMission(dup, '1024-tour-notes')).toBeUndefined()
+  })
+})
+
+describe('matchingAcceptanceFileNames', () => {
+  test('列出所有 meta.mission 對得上的檔名，可能不只一份', () => {
+    const dup = [
+      { name: 'acceptance-tour-notes.md', text: '<!-- acceptance:meta {"key":"tour-notes","mission":"1024-tour-notes"} -->\n' },
+      { name: 'acceptance-901.md', text: '<!-- acceptance:meta {"key":"901","mission":"1024-tour-notes"} -->\n' },
+      { name: 'acceptance-999.md', text: '<!-- acceptance:meta {"key":"999","mission":"別的任務"} -->\n' },
+    ]
+    expect(matchingAcceptanceFileNames(dup, '1024-tour-notes')).toEqual(['acceptance-tour-notes.md', 'acceptance-901.md'])
   })
 })
 

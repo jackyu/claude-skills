@@ -3,7 +3,7 @@ import type { Register } from 'claude-code'
 
 import { NEW_FEATURE_FLOW } from '../flows/new-feature'
 import type { Missions, NodeId } from '../types'
-import { handleAcceptanceFileWrite, maybeRefreshAcceptance, markOverallRegressionSkipped } from './acceptance-events'
+import { handleAcceptanceFileWrite, hasNumericAcceptanceKeyMatch, maybeRefreshAcceptance, markOverallRegressionSkipped } from './acceptance-events'
 import { linkAsset, parseLinkArgs, parseUnlinkArgs, unlinkAsset } from './asset-commands'
 import { extractCandidateUrls, isGrillWithDocsPrompt, issueUrlFromRemote, looksLikeIssueReadCommand, projectNameFor, projectPathFromRemote } from './assets'
 import { bandPlan } from './band'
@@ -234,8 +234,9 @@ export const register: Register = on => {
     const binding = await currentBinding($)
     const iid = issueIidFromMissionName(parsed.name)
     const issueUrl = iid === undefined ? undefined : issueUrlFromRemote(repo?.remote ?? null, iid)
+    const hasAcceptanceList = iid === undefined && repo !== null && (await hasNumericAcceptanceKeyMatch($, repo.root, parsed.name))
 
-    return runMutationAndRemember($, missions => withMissingIssueIidNotice(startMission(missions, parsed.name, binding, now, issueUrl, iid), binding))
+    return runMutationAndRemember($, missions => withMissingIssueIidNotice(startMission(missions, parsed.name, binding, now, issueUrl, iid), binding, hasAcceptanceList))
   }).catch(($, e, next) => commandFailureCatch($, 'mission-start', next.error))
 
   on('command.run', { command: 'mission-restore' }, async ($, e) => {
@@ -243,7 +244,7 @@ export const register: Register = on => {
     if ('error' in parsed) return { text: parsed.error }
 
     const binding = await currentBinding($)
-    return runMutationAndRemember($, missions => withMissingIssueIidNotice(restoreMission(missions, binding, parsed.name), binding))
+    return runMutationAndRemember($, missions => withMissingIssueIidNotice(restoreMission(missions, binding, parsed.name), binding, false))
   }).catch(($, e, next) => commandFailureCatch($, 'mission-restore', next.error))
 
   on('command.run', { command: 'mission-rename' }, async ($, e) => {

@@ -1,71 +1,74 @@
-# 發文、組串、寫描述
+# 發文、組串、寫描述 — 全部交給 mr-reading-map-publish.sh
 
-note id 要發文成功才拿得到，「接著看 → 下一則」又需要下一則的 id。所以分三段：先全部發完收齊 id（A），再回頭補尾行（B），最後把地圖和 data 寫進描述（C）。
-
-`diff_refs` 一律用 Step 0 確認 head 對上的那份。
-
-## Phase A：發文
-
-排序：有 `order` 的導引項照 `1 → 1.1 → 1.2 → 2 → 2.1 → 3…`，沒有 `order` 的補充項全部排在後面。
-
-每則先送「首行＋純內容」，尾行等 Phase B：
-
-```
-🤖💬 [2/5] <title>
-
-<body>
-```
-
-- 主要點首行 `🤖💬 [i/M] <title>`，i 是第幾個主要點、M 是主要點總數（有人回覆過、沒進串的不算）
-- 次要點首行 `🤖💬 [2.1] <title>`
-- 補充項首行 `🤖💬 [補充] <title，可省略>`
+Phase A（發文）／B（補「接著看」）／C（寫進描述）＋重抓核對，都在這支腳本裡跑完。skill 只要把挑好的行寫成 `data.json`，先 `--dry-run` 看一眼，再正式跑：
 
 ```bash
-out=$(~/.claude/scripts/gitlab/mr-discussion.sh "<project>" <iid> \
-  --file "<file>" --new-line <line> \
-  --body "$(cat <body 檔>)" \
-  --base-sha "<base_sha>" --start-sha "<start_sha>" --head-sha "<head_sha>" \
-  2>"<scratchpad>/note-err-<n>.txt"); echo "exit=$?"
-note_id=$(jq -r '.notes[0].id' <<<"$out")
-discussion_id=$(jq -r '.id' <<<"$out")
+~/.claude/scripts/gitlab/mr-reading-map-publish.sh "<project>" <iid> <data.json 路徑> [--dry-run] [--web-url <url>]
 ```
 
-- `side: old` 的改用 `--old-line <line>`
-- 腳本會自己在 body 後面補 `<!-- mr:self-annotation -->`
-- 每則記下 `note_id`、`discussion_id`，以及**發文當下那一行的原文**（從 diff 取，存進 data 的 `code`）
-- exit 不是 0 → 這則失敗：`note_id`、`discussion_id` 記成 `null`，錯誤訊息從 err 檔取，繼續下一則
-- 全部發完才進 Phase B
+- `<project>` 用字面路徑（例：`fugle/brokerage-service-development/r-securities/rsc-frontend`），不要先自己 URL encode
+- `--web-url` 通常不用帶，腳本會自己讀 MR 的 `web_url`；MR 還沒有 `web_url`（少見）才需要手動帶
+- 腳本內部會檢查 GitLab 寫入白名單、檢查描述有沒有 `<!-- mr:fe-mr-generator -->` 標記；沒有標記會直接中止，不發任何東西
 
-## Phase B：補「接著看」
-
-把成功的導引項照順序串起來（有人回覆過的不進串）。串長度不到 2 → 跳過 Phase B，只有一則就留 `[1/1]`、不加尾行。Phase C 照樣要跑。
-
-每則重新組裝完整 body，整則 PUT：
+跑完看最後一行摘要，格式固定：
 
 ```
-🤖💬 [2/5] <title>
-
-<body>
-
-接著看 → [[2.1] <下一則 title>](<web_url>#note_<下一則 note_id>)
+發文 <N>/<M>｜補導引 <N>/<M>｜地圖 <已插入|已更新|寫入失敗>｜首行核對 <N>/<M>｜結尾標記 <yes|no>
 ```
 
-- 連結文字是下一則的顯示標籤加 title
-- 最後一則尾行改成 `🏁 導覽結束（共 <M> 個重點）`
-- 補充項不掛尾行、不進串
+## Exit code
+
+| code | 意思 |
+|------|------|
+| 0 | 全部成功 |
+| 1 | 前置條件不符（沒有 fe-mr-generator 標記、參數錯、`data.json` 是空陣列），沒有發出任何東西 |
+| 3 | 發文、補導引或寫描述其中有部分失敗，摘要照印；失敗的項目在 `data.json` 裡 `note_id` 會是 `null` |
+
+exit 3 時，若是**這一次**新發生的發文失敗（上次就失敗、這次重跑又失敗的不算新發生），skill 把這幾則彙整成一則一般留言，讓內容至少留在 MR 上：
 
 ```bash
-~/.claude/scripts/gitlab/mr-note-update.sh "<project>" <iid> <note_id> \
-  --body "$(cat <組好的 body 檔>)" --discussion "<discussion_id>"
+~/.claude/scripts/gitlab/mr-note.sh "<project>" <iid> --body-file <彙整檔>
 ```
 
-body 一律從 data 的純內容重新組，不要把線上的 body 讀回來改：線上的 body 帶著上一輪的首行和尾行，讀回來改會疊在一起。單則失敗記成「這則缺導引」，不中止。
+每行 `<file>:<line> — <body>`。這個彙整留言由 skill 自己決定要不要發，腳本不會自動發。
 
-Bash 工具是 zsh，陣列從 1 開始。逐則 PUT 時不要寫 `ids=(…)` 再用 `${ids[$i]}` 從 0 取值，否則第一則的 id 會是空的、其餘錯開一格，body 會寫到別則上。改成每則各寫一行，note id 和 discussion id 直接寫明。全部 PUT 完重抓每則的首行，跟預期的 `[i/M]` 核對。
+## 重跑是同一支腳本
 
-## Phase C：寫進描述
+data.json 裡 `note_id` 不是 `null` 的項目會跳過、不重發；`note_id` 是 `null` 的（上次失敗，或這次新增）才會發。發完不論新舊，只要 `note_id` 有值就會整串重新 PUT 一次補「接著看」，因為任何一則的 note id 換了，前後則的連結都要重算。描述裡的地圖區塊整塊替換，不會疊加。
 
-只要 Phase A 有發出任何一則，Phase C 就要跑，data 一定要寫進去，不然下次重跑找不到。
+所以重跑前 skill 只要做兩件事：
+
+1. 把被標成過時、要重發的那幾則的 `note_id`／`discussion_id` 清成 `null`、`line`／`code`／`body` 更新成新內容（判斷規則見 `SKILL.md` 的重跑表）
+2. 有人回覆過、不進串的註解留在 data 裡但 `order` 設 `null`、`note_id` 保留原值（腳本會把它們歸進「有討論的註解」，不會重發、不會進串）
+
+剩下的（排序、編號、發文、補導引、整塊替換、重抓核對）腳本全包了。
+
+## data 的格式
+
+```json
+[{ "order": "2", "title": "篩選條件組裝", "file": "…", "side": "new", "line": 42,
+   "code": "<發文時那一行的原文，沒填腳本會自己用 base_sha/head_sha 補>", "body": "<純內容>",
+   "note_id": null, "discussion_id": null }]
+```
+
+- `order`、`title` 可以是 `null`：`order` 是 `null` 且 `note_id` 也是 `null` ＝補充項（排最後發、不進串、不進地圖）；`order` 是 `null` 但 `note_id` 有值 ＝有人回覆過、不進串的舊註解（進地圖的「有討論的註解」區）
+- `code` 可以先不填，腳本第一次發文時會自己從 diff 補上
+- `note_id`／`discussion_id` 第一次都填 `null`；腳本發文成功會立刻寫回 `data.json`（原地覆寫），中途失敗也保留已成功那幾則的結果，可以直接重跑同一份檔案
+- 重跑時沒過時那幾則的 `line` 要先更新成目前的位置，腳本不會自己對 diff 重新定位
+
+`body` 只放純內容：不要自己加 `🤖💬`、`[2/5]`、「接著看」尾行或 `<!-- mr:self-annotation -->`，腳本發文、補導引時會組裝。
+
+## 地圖插在哪裡（腳本內部邏輯，由上往下，先成立的採用）
+
+| 描述裡有 | 處理 |
+|---------|------|
+| `<!-- mr:reading-map:start -->`…`<!-- mr:reading-map:end -->` | 整塊替換 |
+| `<!-- 閱讀地圖（選用）由另外的 skill 插在這裡 -->` | 用地圖區塊取代這一行 |
+| 標題含 `Summary` 的 `## ` 行 | 往下找下一個 `## ` 標題行（跳過 ``` 圍起來的程式碼區塊），插在它前面；它前面緊鄰一行 `---` 的話，插在那行 `---` 之前。Summary 是最後一段、往下找不到標題時，插在 `<!-- mr:fe-mr-generator -->` 那一行之前 |
+| 標題含 `為什麼要這樣做` 的 `## ` 行（舊格式） | 插在該標題行之後 |
+| 都沒有 | 插在最上面 |
+
+地圖區塊格式：
 
 ```markdown
 <!-- mr:reading-map:start -->
@@ -88,51 +91,6 @@ Bash 工具是 zsh，陣列從 1 開始。逐則 PUT 時不要寫 `ids=(…)` �
 - 發文失敗的項目照列，但不帶連結
 - 「有討論的註解」區只在有這種註解時才出現
 - 清單只有補充項、沒有導引項時，省略「閱讀地圖」標題和清單，只留 data
+- `data` 一律 base64 包起來，避免內容裡的 `-->` 提早結束 HTML 註解
 
-**插在哪裡**（由上往下，先成立的採用）：
-
-| 描述裡有 | 處理 |
-|---------|------|
-| `<!-- mr:reading-map:start -->`…`<!-- mr:reading-map:end -->` | 整塊替換 |
-| `<!-- 閱讀地圖（選用）由另外的 skill 插在這裡 -->` | 用地圖區塊取代這一行 |
-| 標題含 `Summary` 的 `## ` 行 | 往下找下一個 `## ` 標題行（跳過 ``` 圍起來的程式碼區塊），插在它前面；它前面緊鄰一行 `---` 的話，插在那行 `---` 之前。Summary 是最後一段、往下找不到標題時，插在 `<!-- mr:fe-mr-generator -->` 那一行之前 |
-| 標題含 `為什麼要這樣做` 的 `## ` 行（舊格式） | 插在該標題行之後 |
-| 都沒有 | 插在最上面 |
-
-寫回並確認：
-
-```bash
-~/.claude/scripts/gitlab/mr-update.sh "<project>" <iid> --description "$(cat <新描述檔>)"
-```
-
-寫完重抓描述，確認 start／end 標記之間是新內容。`mr-update.sh` 失敗時不要重試整段流程：回報「閱讀地圖：寫入失敗」附錯誤訊息，並把整塊地圖（含 data）原樣印給使用者，讓他手動貼回描述。
-
-## data 的格式
-
-```json
-[{ "order": "2", "title": "篩選條件組裝", "file": "…", "side": "new", "line": 42,
-   "code": "<發文時那一行的原文>", "body": "<純內容>",
-   "note_id": 102, "discussion_id": "…" }]
-```
-
-- 補充項的 `order`、`title` 可以是 null
-- 發文失敗：`note_id`、`discussion_id` 是 null
-- 有人回覆過、沒動的註解照樣留在 data，重跑時靠 discussions 判斷，不另外記欄位
-- 重跑寫回時，沒過時那幾則的 `line` 要更新成目前的位置
-
-用 base64 包起來，避免內容裡的 `-->` 提早結束 HTML 註解：
-
-```bash
-# 編碼
-python3 -c 'import base64,sys; print(base64.b64encode(open(sys.argv[1],"rb").read()).decode())' <data.json>
-# 解碼：從描述取出 base64 字串後
-python3 -c 'import base64,sys; sys.stdout.write(base64.b64decode(sys.argv[1]).decode())' '<base64>'
-```
-
-## 失敗的後援
-
-**這一次**新發生的發文失敗（重跑時，上次就失敗、這次又失敗的不算）→ 彙整成一則一般留言，每行 `<file>:<line> — <body>`，讓內容至少留在 MR 上：
-
-```bash
-~/.claude/scripts/gitlab/mr-note.sh "<project>" <iid> "$(cat <彙整檔>)"
-```
+寫入失敗（例如角括號標籤檢查擋下）時，腳本不會重試整段流程：印出「地圖 寫入失敗」，並把整塊地圖（含 data）原樣印到 stderr，讓使用者手動貼回描述。

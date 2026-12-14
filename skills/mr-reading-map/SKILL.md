@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 **用法**：`/mr-reading-map <MR 號> [--full]`。建議在 draft 轉 ready 時跑第一次，review 修正 push 之後再視情況重跑。
 
-專案參數一律給字面路徑（例：`fugle/brokerage-service-development/r-securities/rsc-frontend`）；長的 body、description 先寫成 scratchpad 檔，用 `"$(cat 檔)"` 傳。
+專案參數一律給字面路徑（例：`fugle/brokerage-service-development/r-securities/rsc-frontend`）；長的 body、description 先寫成 scratchpad 檔。腳本有 `--body-file`／`--description-file` 就傳檔案路徑，沒有的才用 `"$(cat 檔)"`。
 
 ## Step 0：準備
 
@@ -52,15 +52,24 @@ disable-model-invocation: true
 
 清單是空的 → 告訴使用者這個 MR 不需要閱讀地圖，附一句為什麼（例：只改 2 個檔、diff 從上往下讀就是動線），並照第 4 步最後一行給下一步。`--full` 時描述裡的舊地圖區塊整塊刪掉（用 `mr-update.sh` 寫回），然後結束。
 
-### 3. 發文、組串、寫描述
+### 3. 寫 data.json，交給腳本發文、組串、寫描述
 
-依 `references/publishing.md` 的 Phase A → B → C。
+把第 2 步挑好的清單（含有人回覆過、沒動的那幾則，`order` 設 `null`、`note_id` 用原本的）寫成 `data.json`，格式見 `references/publishing.md`。
+
+先 `--dry-run` 看一眼會發的內容、地圖插哪裡，確認沒問題再正式跑：
+
+```bash
+~/.claude/scripts/gitlab/mr-reading-map-publish.sh "<project>" <iid> <data.json 路徑> --dry-run
+~/.claude/scripts/gitlab/mr-reading-map-publish.sh "<project>" <iid> <data.json 路徑>
+```
+
+腳本跑完印一行摘要，exit code 的意思、`data.json` 怎麼變化、失敗時要不要補一則彙整留言，都在 `references/publishing.md`。
 
 ### 4. 回報
 
-- 註解：成功 N 則／失敗 M 則（失敗的列 `檔案:行號` 和 GitLab 錯誤訊息）
-- 導引補寫：N 則，缺導引的斷點列出來
-- 閱讀地圖：已插入｜已更新｜寫入失敗（data 已印給你，見 Phase C）
+照腳本印出的摘要行（發文／補導引／地圖／首行核對／結尾標記）轉述：
+
+- 發文失敗的那幾則：列 `檔案:行號` 和錯誤訊息（從 `data.json` 裡 `note_id` 仍是 `null` 的項目回頭對）；是這一次新發生的失敗才考慮用 `mr-note.sh` 彙整發一則留言
 - 有討論、沒動的註解：列連結，提醒它們的 `[i/M]` 和「接著看」可能已經對不上
 - 有回覆的過時註解（重跑才有）：照上面的清單格式列出，附更正草稿；發不發由使用者決定
 - 提醒：導覽註解是可 resolve 的 thread，專案要求全部 resolve 才能合併的話，review 完自己 resolve
@@ -98,11 +107,11 @@ disable-model-invocation: true
   - 拿掉的是主要點：底下的次要點能獨立成立就升成主要點，不能就一起拿掉
   - 拿掉之後，主要點和次要點都重新連續編號
 
-舊 thread（有的話）用 `mr-resolve.sh` 收掉，再照 Phase A 只發這幾則。
+舊 thread（有的話）用 `mr-resolve.sh` 收掉，把這幾則的 `note_id`／`discussion_id` 清成 `null`，沒過時那幾則維持原本的 `note_id`、`line` 更新成目前的位置，一起寫進同一份 `data.json`。
 
-### 3. 重組整串、更新描述
+### 3. 交給腳本重發、重組整串、更新描述
 
-note id 換了，前一則的「接著看」會指錯，所以 Phase B 對整條串（不含有人回覆過的）重新組裝、PUT 一次，Phase C 整塊替換地圖和 data。照第一次執行的格式回報。
+跑法跟第一次執行完全一樣（見第一次執行第 3 步）：`--dry-run` 看一眼，再正式跑 `mr-reading-map-publish.sh`。`note_id` 不是 `null` 的項目不會重發，但腳本會把整條串重新 PUT 一次補「接著看」（note id 換了，前後則的連結都要重算），描述裡的地圖區塊整塊替換。照第一次執行的格式回報。
 
 ## Reference
 

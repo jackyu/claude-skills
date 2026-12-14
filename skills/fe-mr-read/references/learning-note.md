@@ -112,7 +112,7 @@ MR 涉及重構或優化時，提取重構前後的程式碼對比，說明：
 ## Step N7：組筆記並寫進 Heptabase
 
 1. 依 [`digest-template.md`](digest-template.md) 組出筆記，段落取捨照該檔的表。
-2. 寫進 Heptabase：先 `ToolSearch select:mcp__heptabase-mcp__create_object` 載入工具，再以 `objectType: card` 建卡。內容第一行是 h1 標題，第二行是學習標籤寫成 `#標籤`（`#tag` 會不會自動掛標籤未驗證，掛不上就當一般文字，不算失敗）。
+2. 寫進 Heptabase：用 heptabase MCP 的 `create_object` 工具（Claude Code 先用 `ToolSearch select:mcp__heptabase-mcp__create_object` 載入；Codex 直接呼叫），以 `objectType: card` 建卡。內容第一行是 h1 標題，第二行是學習標籤寫成 `#標籤`（`#tag` 會不會自動掛標籤未驗證，掛不上就當一般文字，不算失敗）。
 3. **表格一律包在 `<hepta-table tokenId="new" hasColumnHeader="true">…</hepta-table>` 裡**，裸的 markdown table Heptabase 不認，會顯示成一串符號；同一次寫入有多張表就用 `new-0`、`new-1`。每格只能一段行內文字，不能放清單或換行。
 4. Heptabase MCP 不在或建卡失敗 → 落到 `<repo 根目錄>/.claude/notes/<project_name>/mr-read-<iid>-<YYYY-MM-DD>.md`，內容同一份但把 `<hepta-table>` 標籤拿掉，變回一般 markdown。`<repo 根目錄>` 取目前工作目錄的 `git rev-parse --show-toplevel`；`project_name` 取 MR 所屬專案路徑的最後一段（例如 `rsc-frontend`），因為被讀的 MR 不一定 checkout 在本機。目錄不在就建，並跟使用者說明落在哪。
 5. 建卡或寫檔後 re-read 確認內容有進去（尤其表格有沒有變成真的表格、段落有沒有缺），才回報「已寫入」。
