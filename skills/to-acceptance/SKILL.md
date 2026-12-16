@@ -15,7 +15,7 @@ disable-model-invocation: true
 | 輸入 | 怎麼拿 | 用途 |
 |------|--------|------|
 | 主 checkout | `dirname "$(git rev-parse --path-format=absolute --git-common-dir)"` | 清單和 spec 都在 `<主 checkout>/.claude/specs/` |
-| spec 檔 | `<主 checkout>/.claude/specs/spec-<iid>-*.md`；找不到就問使用者，沒有 spec 也可以只用 RD 票 | 主要來源：User Stories、Solution、Implementation Decisions |
+| spec 檔 | `~/.claude/scripts/find-spec.sh <主 checkout> <iid>`；exit 0 取 stdout 那一行，exit 3（好幾份）問使用者要用哪一份，exit 1 問使用者，沒有 spec 也可以只用 RD 票 | 主要來源：User Stories、Solution、Implementation Decisions |
 | RD 票 | `glab api "projects/:id/issues/<iid>" \| jq -r '.title, .description'`（唯讀） | 對照用：票上有「驗收條件」就逐條對照；沒有就拿「實作範圍」和其他具體要求（例：上版順序）對照 |
 | 對話 | 這個 session 前面 grill、to-spec 的討論（沒有就略過） | 補規格沒寫、但討論定案的邊界情況 |
 | 回歸地圖 | `ls ~/.claude/skills/verify-admin/features/`（client 換成 `verify-client`），內容用 Read 讀。這份在使用者層、不是 git repo，會包含還沒合進 main 的功能的 feature 檔；判「更新」時對到的 feature 屬於還沒合進 main 的功能，在「完成後」摘要提一句 | 判斷回歸要「更新」既有 feature 還是「新增」 |

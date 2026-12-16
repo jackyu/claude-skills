@@ -30,7 +30,7 @@ import {
   withMissingIssueIidNotice,
 } from './model'
 import type { SkipKeyResolution } from './model'
-import { maybeRecordIssueNoteEvent, maybeRecordMrEvent, maybeUpdateBranchCommits } from './product-events'
+import { maybeRecordIssueNoteEvent, maybeRecordMrEvent, maybeRecordMrReadingMapEvent, maybeUpdateBranchCommits } from './product-events'
 import { codexCliReviewNamesIn, looksLikeMrCommand, pstackReadNames, pstackReadsInBashCommand } from './products'
 import { confirmProgressContext, resetProgressContext, withProgressContext } from './prompt-context'
 import { maybeRecordDiscussionReply, maybeRefreshReviewHeads, syncReview } from './review-events'
@@ -156,6 +156,7 @@ export const register: Register = on => {
       // 直接問 git 本身才查得到；MR 偵測要看 stdout，只有 foreground 才有。
       await runStep($, '分支 commit 快照', () => maybeUpdateBranchCommits($, binding))
       await runStep($, 'MR 事件記錄', () => maybeRecordMrEvent($, binding, e.command, stdout))
+      await runStep($, '閱讀地圖發布事件記錄', () => maybeRecordMrReadingMapEvent($, e.command, stdout))
       await runStep($, 'issue 留言事件記錄', () => maybeRecordIssueNoteEvent($, binding, e.command))
       await runStep($, 'worktree 路徑偵測', () => maybeRecordWorktreePath($, binding, e.command, stdout, e.agentId))
       await runStep($, '審查討論回覆偵測', () => maybeRecordDiscussionReply($, binding, e.command, ranSuccessfully))

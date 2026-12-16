@@ -23,7 +23,7 @@ MR 描述只放 reviewer 從 diff 讀不出來的東西：為什麼做、改動�
    - 沒有清單時：對話裡的截圖、測試由紅轉綠的紀錄
    - blast-radius 的結論
    - 有就拿來用，沒有不用另外補做
-5. **規格檔對 MR 描述的要求**：主 checkout 的 `.claude/specs/spec-<issue>-*.md`（找不到再看 `archive/`）。`grep -nE 'MR 描述|MR description' <規格檔>`，命中的每一句都是描述必須寫進去的內容
+5. **規格檔對 MR 描述的要求**：`~/.claude/scripts/find-spec.sh <主 checkout 路徑> <issue>` 找規格檔（依序找 `.claude/specs/spec-<issue>-*.md`、`archive/` 下同名規格）；exit 0 取 stdout 那一行，exit 3 好幾份就問清楚要用哪一份，exit 1 當沒有規格檔。找到的話 `grep -nE 'MR 描述|MR description' <規格檔>`，命中的每一句都是描述必須寫進去的內容
 
 ### Step 2: 確認分支資訊
 

@@ -1864,8 +1864,16 @@ describe('mr-reading-map 節點（審查階段）', () => {
     expect(resolveNodeHint(node, mission({ stage: 3 }))).toContain('/mr-reading-map <MR 號>')
   })
 
-  test('跑過 /mr-reading-map 就算完成，下一步換成等審查', () => {
+  test('只跑過 /mr-reading-map skill、腳本還沒真的成功發布：還在進行中，不算完成（之前網路斷線時曾經在這裡誤判成完成）', () => {
     const m = mission({ stage: 3, events: [...mrOpened, { at: 3, kind: 'skill', name: 'mr-reading-map' }] })
+    expect(nodeStates(reviewNodes, m).find(s => s.node.id === 'mr-reading-map')?.status).toBe('started')
+  })
+
+  test('mr-reading-map-publish.sh 真的成功發布（readingMapOk:true 的 product 事件）才算完成，下一步換成等審查', () => {
+    const m = mission({
+      stage: 3,
+      events: [...mrOpened, { at: 3, kind: 'skill', name: 'mr-reading-map' }, { at: 4, kind: 'product', name: 'mr-reading-map', readingMapOk: true }],
+    })
     expect(nodeStates(reviewNodes, m).find(s => s.node.id === 'mr-reading-map')?.status).toBe('done')
     expect(nextStepHint(NEW_FEATURE_FLOW, m)).toBe('等同事看過之後，跑 /mission-review 同步 MR 狀態')
   })

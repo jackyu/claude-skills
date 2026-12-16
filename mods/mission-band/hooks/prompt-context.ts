@@ -7,7 +7,7 @@ import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 import { NEW_FEATURE_FLOW } from '../flows/new-feature'
 import type { Mission, MissionFlow } from '../types'
 import { findBoundMission } from './model'
-import { displayName, nextStepHint, nodeStates, resolveNodeHint, REVIEW_STAGE_ID, stageAt, stageLabelFor, type NodeState } from './node-states'
+import { displayName, nextStepHint, nodeStates, REVIEW_STAGE_ID, stageAt, stageLabelFor, type NodeState } from './node-states'
 import { currentBinding, loadMissions } from './store'
 
 const HEADER = '[mission-band 任務進度] 以最新的一則為準，較早的已經過時。'
@@ -24,14 +24,11 @@ const RULES = [
 
 const STATUS_TEXT = { 'not-started': '還沒開始', started: '進行中' } as const
 
-function pendingLine(state: NodeState, mission: Mission): string {
+function pendingLine(state: NodeState): string {
   const optional = state.node.optional === true ? '（選用）' : ''
   const status = state.status === 'started' ? STATUS_TEXT.started : STATUS_TEXT['not-started']
   const detail = state.detail === undefined ? '' : `（${state.detail}）`
-  // 雙軌節點已經有一條跑過時，提示還沒跑的那條怎麼做，比節點本身的總提示具體。
-  const pendingTrack = state.status === 'started' ? state.trackStates?.find(s => s.status === 'pending') : undefined
-  const hint = pendingTrack?.track.hint ?? resolveNodeHint(state.node, mission)
-  return `- ${displayName(state.node)}${optional}：${status}${detail}。提示：${hint}`
+  return `- ${displayName(state.node)}${optional}：${status}${detail}`
 }
 
 function finishedItem(state: NodeState): string {
@@ -58,7 +55,7 @@ export function progressText(flow: MissionFlow, mission: Mission): string {
   if (pending.length === 0) {
     lines.push('這個階段的步驟都完成或跳過了。')
   } else {
-    lines.push('這個階段還沒完成：', ...pending.map(s => pendingLine(s, mission)))
+    lines.push('這個階段還沒完成：', ...pending.map(pendingLine))
   }
   if (finished.length > 0) lines.push(`已完成或跳過：${finished.map(finishedItem).join('、')}`)
   lines.push(`下一步：${nextStepHint(flow, mission)}`, ...RULES)

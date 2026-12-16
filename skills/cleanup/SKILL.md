@@ -22,7 +22,7 @@ disable-model-invocation: true
 | 分支 `<branch>` | worktree 模式：目前分支（`git -C <wt> branch --show-current`）；主 checkout 模式：見下 |
 | worktree 路徑 `<wt>` | `git -C <main> worktree list` 裡 `[<branch>]` 對應的那一列，取絕對路徑 |
 
-**主 checkout 模式解析分支**：參數是 `#<數字>` 或純數字（當作 RD 票號 `<key>`）→ 讀 `<main>/.claude/specs/acceptance-<key>.md` 的 meta JSON 取 `branch`；沒有這份清單就找 `<main>/.claude/specs/spec-<key>-*.md`，抓不到分支名就直接問使用者。其他參數 → 本身當分支名，比對 `git -C <main> worktree list`。
+**主 checkout 模式解析分支**：參數是 `#<數字>` 或純數字（當作 RD 票號 `<key>`）→ 讀 `<main>/.claude/specs/acceptance-<key>.md` 的 meta JSON 取 `branch`；沒有這份清單就跑 `~/.claude/scripts/find-spec.sh <main> <key>`（exit 0 讀 stdout 那份規格；exit 1 或 exit 3 都直接問使用者），抓不到分支名也直接問使用者。其他參數 → 本身當分支名，比對 `git -C <main> worktree list`。
 
 **`<key>` 的來源**（依序嘗試，有一個就停）：參數本身是 issue 號 → 直接用；否則找 `<main>/.claude/specs/acceptance-*.md` 裡 meta `branch` 等於 `<branch>` 的那份，key 取自檔名；都沒有就先留白，等 Step 2 查到 MR 後，從 MR 描述的 `Closes #N`／`Related to #N` 補。到 Step 4 列確認清單時 `<key>` 必須已經定案（定不出來就寫「找不到對應的 issue 編號，略過歸檔與刪證據」，Step 5 對應兩步跳過）。**用在檔案路徑之前**，`<key>` 必須符合 `^[a-z0-9-]+$`（純數字票號也符合這個規則；見 `_shared/acceptance/format.md`「檔案與 key」）——不符合就不要拿去拼路徑，當作沒找到 key。
 

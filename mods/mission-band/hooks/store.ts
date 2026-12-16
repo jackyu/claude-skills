@@ -85,6 +85,8 @@ export async function recordEvent(
     missingAcs?: readonly string[]
     mrIid?: string
     round?: number
+    readingMapOk?: boolean
+    readingMapSummary?: string
   },
 ): Promise<void> {
   const binding = await currentBinding($)

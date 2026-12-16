@@ -19,6 +19,7 @@ import {
   resolveDefaultBranchName,
   sameBranchCommits,
 } from './products'
+import { looksLikeMrReadingMapCommand, mrReadingMapSucceeded, parseMrReadingMapSummary } from './reading-map'
 import { loadMissions, mutate, recordEvent } from './store'
 import { retireMissingWorktreePath } from './worktree-events'
 
@@ -139,6 +140,25 @@ export async function maybeRecordMrEvent($: EngineInterface, binding: string, co
 
   // mrIid 讓 /mission-review 知道要同步哪一個 MR（見 hooks/review-stage.ts 的 latestMrIid）。
   await recordEvent($, { at: await $.clock.now(), kind: 'product', name: 'mr', missingSections, missingAcs, mrIid: iid })
+}
+
+/**
+ * 真的跑過一次 mr-reading-map-publish.sh（非 dry-run）、stdout 印出最後的摘要行，才記一筆
+ * mr-reading-map 的 product 事件；摘要解析不出來（指令還沒跑完，例如網路斷線）就什麼都不記。
+ * 成不成功由 mrReadingMapSucceeded 判斷，連同原始摘要一起存進事件，讓
+ * evaluateMrReadingMapDoneWhen 之後只要看這筆事件就知道該不該打勾。
+ */
+export async function maybeRecordMrReadingMapEvent($: EngineInterface, command: string, stdout: string): Promise<void> {
+  if (!looksLikeMrReadingMapCommand(command)) return
+  const summary = parseMrReadingMapSummary(stdout)
+  if (summary === undefined) return
+  await recordEvent($, {
+    at: await $.clock.now(),
+    kind: 'product',
+    name: 'mr-reading-map',
+    readingMapOk: mrReadingMapSucceeded(summary),
+    readingMapSummary: summary.text,
+  })
 }
 
 /** 指令本身是不是對這個任務、這個專案的 issue 發留言；不看 stdout，背景 Bash 也能判斷。 */

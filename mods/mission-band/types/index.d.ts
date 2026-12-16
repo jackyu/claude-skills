@@ -22,6 +22,7 @@ export type DoneWhen =
   | 'push-fix'
   | 'reply'
   | 'approved'
+  | 'mr-reading-map'
 
 /**
  * 怎麼把一個事件比對成「這個節點／軌道開始了」，節點（MissionFlowNode）跟軌道
@@ -122,6 +123,13 @@ export type MissionEvent = {
   // 只有 kind 'product' name 'review-sync' 的事件會帶：這次同步算出來的輪次，
   // 讓 /mission-log 看得到歷史輪次（見 hooks/reporting.ts）。
   round?: number
+  // 只有 kind 'product' name 'mr-reading-map' 的事件會帶：真的跑完一次
+  // mr-reading-map-publish.sh（非 --dry-run）、印出摘要行之後，那次發布是不是全部成功
+  // （見 hooks/reading-map.ts 的 mrReadingMapSucceeded）。
+  readingMapOk?: boolean
+  // 只有 kind 'product' name 'mr-reading-map' 的事件會帶：腳本印出的摘要原文，沒成功時
+  // 拿來當 detail 顯示原因；成功就不需要。
+  readingMapSummary?: string
 }
 
 /** 分支上領先預設分支的一顆 commit；at 是 commit 時間（毫秒）。 */

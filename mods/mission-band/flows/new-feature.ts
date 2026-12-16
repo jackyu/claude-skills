@@ -170,6 +170,7 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
         {
           id: 'mr-reading-map',
           matchSkill: 'mr-reading-map',
+          doneWhen: 'mr-reading-map',
           skipWhen: mission => (mission.review?.approved === true ? 'MR 已核准，不用再發閱讀地圖' : undefined),
           hint: mission =>
             `輸入 /mr-reading-map ${latestMrIid(mission) ?? '<MR 號>'} 發閱讀地圖；skill 會先判斷這個 MR 需不需要，不需要會直接告訴你。確定不需要就 /mission-skip mr-reading-map <理由>`,
@@ -187,7 +188,8 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
             (mission.review?.mrState === 'merged'
               ? 'review-triage 有收進後續票的項目：原 MR 已合併，開這張功能票的後續 RD 票，從 origin/main 切新任務接著做。'
               : 'review-triage 有收進後續票的項目：開這張功能票的後續 RD 票，從原分支切 stacked 分支開新任務、開 draft MR 接著做（不等原 MR 合併；原 MR 有修正就 merge 進來，不 rebase；後續 MR 一樣照「第一輪整支、修完只審修正」的審查規則）。') +
-            '要對哪些項目開票，看最新一輪 triage 報告的「後續票累計」段（舊報告沒有這段，就合併每輪總表的「去向」欄和「上一輪項目狀態」）；去向是審查當下判的，開票前用最新程式逐項確認問題還在。後續票用 ~/.claude/scripts/gitlab/issue-create.sh 開（描述寫成檔案用 --description-file 傳），label 照專案的 docs/agents/issue-tracker.md（專案有設必備 label 時缺了腳本會擋）；milestone 沿用母票，workflow::* 先不掛。spec 寫「收進 #457」的既有問題另外跑 ~/.claude/scripts/gitlab/tracking-pending.sh <專案> <spec> <MR 號> 確認已收。這個節點偵測不到完成，開好後續票或確定不用都 /mission-skip followup <理由>。沒有後續項目就 /mission-skip followup <理由>',
+            '這個節點一出現（包括 /mission-review 同步之後），不用等使用者問，回覆最後直接照順序編號列出全部後續項目：一句話、出自哪一輪哪一筆、建議開成哪張票（可合併的放同一張），再問要不要照這樣開票。' +
+            '要對哪些項目開票，看最新一輪 triage 報告的「後續票累計」段（舊報告沒有這段，就合併每輪總表的「去向」欄和「上一輪項目狀態」）；去向是審查當下判的，開票前用最新程式逐項確認問題還在。後續票用 ~/.claude/scripts/gitlab/issue-create.sh 開（描述寫成檔案用 --description-file 傳），label 照專案的 docs/agents/issue-tracker.md（專案有設必備 label 時缺了腳本會擋）；milestone 沿用母票；母票 milestone 已過期（GitLab API 的 milestone.expired 為 true）或已關閉，開票前先問使用者要掛哪個，workflow::* 先不掛。spec 寫「收進 #457」的既有問題另外跑 ~/.claude/scripts/gitlab/tracking-pending.sh <專案> <spec> <MR 號> 確認已收。這個節點偵測不到完成，開好後續票或確定不用都 /mission-skip followup <理由>。沒有後續項目就 /mission-skip followup <理由>',
         },
         {
           id: 'review-triage',

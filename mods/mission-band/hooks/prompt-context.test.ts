@@ -27,15 +27,27 @@ describe('progressText', () => {
     expect(text).toContain('開始 → 實作 → 「驗收」 → 審查 → 收尾')
   })
 
-  test('lists unfinished nodes of the current stage with status and hint, by skill name', () => {
+  test('lists unfinished nodes of the current stage with status, by skill name, without the per-node hint text', () => {
     const text = progressText(NEW_FEATURE_FLOW, mission({ stage: VERIFY }))
-    expect(text).toContain('- blast-radius：還沒開始。提示：讀過 pstack 的 blast-radius 判準，確認改動的爆炸半徑')
-    expect(text).toContain('- verify-acceptance/overall：還沒開始。')
+    expect(text).toContain('- blast-radius：還沒開始')
+    expect(text).toContain('- verify-acceptance/overall：還沒開始')
+    expect(text).not.toContain('提示：')
+  })
+
+  test('the "下一步" line still carries the full hint text of whatever node is next', () => {
+    const text = progressText(NEW_FEATURE_FLOW, mission({ stage: VERIFY }))
+    expect(text).toContain('下一步：先跑 /to-acceptance，再跑 /verify-acceptance；舊任務不需要就 /mission-skip acceptance-run <理由>')
+  })
+
+  test('a pending node that is not the next step shows no hint anywhere in the text', () => {
+    // blast-radius 排在 verify-acceptance 後面，此刻還不是下一步，它的提示不該出現在任何地方。
+    const text = progressText(NEW_FEATURE_FLOW, mission({ stage: VERIFY }))
+    expect(text).not.toContain('讀過 pstack 的 blast-radius 判準')
   })
 
   test('marks optional nodes and keeps them in the unfinished list', () => {
     const text = progressText(NEW_FEATURE_FLOW, mission({ stage: 1 }))
-    expect(text).toContain('- interrogate（選用）：還沒開始。')
+    expect(text).toContain('- interrogate（選用）：還沒開始')
   })
 
   test('moves done and skipped nodes to the finished line', () => {
@@ -50,10 +62,11 @@ describe('progressText', () => {
     expect(text).not.toContain('- blast-radius：')
   })
 
-  test('shows the track detail and the pending track hint for a two-track node', () => {
+  test('shows the track detail for a two-track node without the per-track hint text (code-review is not the next step here)', () => {
     const m = mission({ stage: BUILD, events: [{ at: 1, kind: 'skill', name: 'code-review' }] })
     const text = progressText(NEW_FEATURE_FLOW, m)
-    expect(text).toContain('- code-review：進行中（Claude ✓ · Codex ○）。提示：Codex 還沒審')
+    expect(text).toContain('- code-review：進行中（Claude ✓ · Codex ○）')
+    expect(text).not.toContain('Codex 還沒審')
   })
 
   test('ends with the next step and the rules that stop the model from jumping ahead', () => {

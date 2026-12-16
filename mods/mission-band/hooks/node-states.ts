@@ -10,6 +10,7 @@ import {
 } from './acceptance'
 import { evaluateMrDoneWhen } from './mr-evidence'
 import { evaluateDoneWhen, type DoneWhenResult } from './products'
+import { evaluateMrReadingMapDoneWhen } from './reading-map'
 import { evaluateReviewTriageDoneWhen } from './review-triage'
 import {
   evaluateApprovedDoneWhen,
@@ -19,11 +20,11 @@ import {
   evaluateReverifyDoneWhen,
 } from './review-stage'
 
-// 驗收清單相關的四種 doneWhen、mr（Evidence 缺的 AC id 要疊進 detail）、審查階段五種
-// 都不疊進 products.ts 的 evaluateDoneWhen——那個檔案已經 399 行，貼著 400 行的上限；評估
-// 邏輯本身在 acceptance.ts／mr-evidence.ts／review-stage.ts（跟各自要用的欄位放一起），
-// 這裡只負責分派，而且要排在 products.ts 的 fallback 前面——否則認不得的 doneWhen 會被
-// evaluateDoneWhen 誤判成 issue-note 檢查。
+// 驗收清單相關的四種 doneWhen、mr（Evidence 缺的 AC id 要疊進 detail）、mr-reading-map、
+// 審查階段五種都不疊進 products.ts 的 evaluateDoneWhen——那個檔案已經 399 行，貼著 400 行的
+// 上限；評估邏輯本身在 acceptance.ts／mr-evidence.ts／reading-map.ts／review-stage.ts
+// （跟各自要用的欄位放一起），這裡只負責分派，而且要排在 products.ts 的 fallback 前面——
+// 否則認不得的 doneWhen 會被 evaluateDoneWhen 誤判成 issue-note 檢查。
 function evaluateDoneWhenAny(doneWhen: DoneWhen, mission: Mission, enteredAt: number): DoneWhenResult {
   if (doneWhen === 'acceptance-file') return evaluateAcceptanceDoneWhen(mission)
   if (doneWhen === 'acceptance-run') return evaluateAcceptanceRunDoneWhen(mission)
@@ -31,6 +32,7 @@ function evaluateDoneWhenAny(doneWhen: DoneWhen, mission: Mission, enteredAt: nu
   if (doneWhen === 'overall-regression') return evaluateOverallRegressionDoneWhen(mission)
   if (doneWhen === 'reverify') return evaluateReverifyDoneWhen(mission)
   if (doneWhen === 'mr') return evaluateMrDoneWhen(mission, enteredAt)
+  if (doneWhen === 'mr-reading-map') return evaluateMrReadingMapDoneWhen(mission, enteredAt)
   if (doneWhen === 'await-review') return evaluateAwaitReviewDoneWhen(mission)
   if (doneWhen === 'review-triage') return evaluateReviewTriageDoneWhen(mission)
   if (doneWhen === 'push-fix') return evaluatePushFixDoneWhen(mission)
