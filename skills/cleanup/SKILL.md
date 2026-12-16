@@ -86,7 +86,7 @@ git -C <wt> log --oneline "<target 或 origin/<預設分支>>..HEAD"
 
 路徑每次當場重算，不要存進 shell 變數留到下一次呼叫才用。
 
-1. **歸檔**：`mkdir -p "<main>/.claude/specs/archive"`，逐個搬 `spec-<key>-*.md`、`acceptance-<key>.md`，以及 to-tickets 寫的 `tickets-<key>/` 整個目錄（不存在就跳過）；目的地已有同名檔或同名目錄就加日期後綴，不覆蓋、不合併進舊目錄。`<key>` 沒定案就跳過。
+1. **歸檔**：`mkdir -p "<main>/.claude/specs/archive"`，逐個搬 `spec-<key>-*.md`（用 `find "<main>/.claude/specs" -maxdepth 1 -name 'spec-<key>-*.md'` 列出實際檔名，再對每個檔各下一次 `mv`；不要寫成沒加引號的 `mv …/spec-<key>-*.md`，bash-guard 會擋，zsh 找不到符合的檔時也會整條不執行）、`acceptance-<key>.md`，以及 to-tickets 寫的 `tickets-<key>/` 整個目錄（不存在就跳過）；目的地已有同名檔或同名目錄就加日期後綴，不覆蓋、不合併進舊目錄。`<key>` 沒定案就跳過。
 2. **刪證據**：`<main>/.claude/verify-evidence/<key>/`。先確認路徑恰好落在這個目錄下、`<key>` 非空且符合 `^[a-z0-9-]+$`，再 `rm -rf`。`<key>` 沒定案就跳過。
 3. **記 SHA、刪分支**：`sha=$(git -C <main> rev-parse <branch>)`——**在刪分支之前**記下來，失敗救援用得到。
    - worktree 模式：`git -C <wt> switch --detach`（讓分支不再被任何 worktree 佔用），再 `git -C <main> branch -D "<branch>"`
