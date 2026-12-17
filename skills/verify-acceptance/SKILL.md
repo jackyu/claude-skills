@@ -272,5 +272,6 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
   - 整體回歸跑了哪幾份、結果、SHA → `整體回歸`；沒跑時附候選清單和可照抄的 `--regression-only --journeys <名稱,...>` → `你要做的事`；因 `needsRebase` 跳過的寫明「先 rebase」
 - `--regression-only`：`整體回歸` 那行後面接一句「條目結果沿用上一輪；rebase 帶進的改動會影響某條的話，改用預設模式重跑那幾條（`--only AC-n`）」
 - 整體回歸通過、分支已經有開著的 MR 時，`你要做的事` 加一項「同步 MR 描述（主對話可代跑）」並附這行：`~/.claude/scripts/gitlab/mr-evidence-sync.sh "<GitLab 專案路徑，例：fugle/brokerage-service-development/r-securities/rsc-frontend>" <MR 號> --acceptance <清單絕對路徑> --only regression`（品質關卡也重跑過就改帶 `--summary <summary.txt>`、拿掉 `--only regression`）。exit 4 或描述其他段落也過時了，才改用 fe-mr-generator 重產
+- 這一輪有拍 After 截圖的條目、而且分支已經有開著的 MR 時，`你要做的事` 再加一項「換掉 MR 描述裡的舊截圖（主對話可代跑，先看 `--dry-run` 會換哪些）」並附這行：`~/.claude/scripts/gitlab/mr-upload-evidence.sh "<GitLab 專案路徑>" <MR 號> --refresh --acceptance <清單絕對路徑> --only <這輪重拍的 AC 編號,…> --dry-run`
 - 以下三種都要使用者決定，放 `你要做的事`、附推薦：Step 3 在使用者層新增但沒進回歸入庫的檔（例：條目未過時新增的 client 情境）留不留；Before 跟「改動前」描述對不上的條目，附改寫好的句子；`推測：` 已被 Before 證實、建議拿掉的條目
 - Step 4 記下的規格待查句：放 `你要做的事`，逐句列 AC 編號、規格行號、原句、建議改寫，問使用者要不要改。使用者同意後，主對話照順序做三件事：`cp <規格> <證據目錄>/spec-backup-<YYYYMMDDHHmm>.md` 備份、改規格、同一輪用 format.md 的指令把清單 meta `specMtime` 更新成改完的 mtime。`specMtime` 沒跟著改，下一輪會被 Step 0 第 5 點當成規格改過而擋下
