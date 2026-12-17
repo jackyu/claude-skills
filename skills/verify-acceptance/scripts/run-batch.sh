@@ -9,7 +9,8 @@
 #   - 一條失敗、而且 log 看起來是逾時（Timeout／timeout／exceeded）→ 只重跑這一條一次；重跑過就標「重跑過」繼續
 #   - 其他失敗、或重跑仍失敗 → 立刻停，後面的不跑
 #   - 每條的完整輸出在 <log 目錄>/<序號>-<名稱>.log，摘要只印每條一行
-# exit：0 全部跑完而且都過｜1 有失敗（已停）｜2 參數錯｜3 預算用完、還有沒跑的（照最後一行的 --from 接續）
+#   - 同一個 <log 目錄> 同時只能有一批在跑：開跑前在 <log 目錄>/.run-batch.lock 記下自己的 pid，結束時刪掉
+# exit：0 全部跑完而且都過｜1 有失敗（已停）｜2 參數錯｜3 預算用完、還有沒跑的（照最後一行的 --from 接續）｜4 別的批次正在用這個 <log 目錄>
 set -uo pipefail
 
 if [[ $# -lt 2 ]]; then
@@ -27,6 +28,20 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -f "$CMDS" ]] || { echo "找不到 $CMDS" >&2; exit 2; }
 mkdir -p "$LOGDIR"
+
+LOCK="$LOGDIR/.run-batch.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
+    echo "拒絕：pid ${holder} 正在用 ${LOGDIR} 跑另一批（$(ps -o command= -p "$holder" | cut -c1-100)）。等它跑完，或先問使用者" >&2
+    exit 4
+  fi
+  echo "接手：${LOCK} 是已結束的 pid ${holder:-（沒記錄）}留下的"
+  rm -rf "$LOCK"
+  mkdir "$LOCK" || { echo "拿不到 ${LOCK}" >&2; exit 4; }
+fi
+echo "$$" >"$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
 
 TIMEOUT_RE='Timeout|timeout|exceeded'
 start=$(date +%s)
