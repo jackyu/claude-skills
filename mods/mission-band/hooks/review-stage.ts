@@ -79,6 +79,8 @@ export type ReviewSyncSnapshot = {
   approved: boolean
   selfUsername?: string
   descriptionRegressionSha?: string
+  targetBranch?: string
+  resolvedBaseBranch?: string
   discussions: readonly ReviewDiscussion[]
 }
 
@@ -127,6 +129,8 @@ export function applyReviewSync(prev: MissionReview | undefined, snapshot: Revie
     localHead: base.localHead,
     remoteHead: base.remoteHead,
     descriptionRegressionSha: snapshot.descriptionRegressionSha,
+    targetBranch: snapshot.targetBranch,
+    resolvedBaseBranch: snapshot.resolvedBaseBranch,
     discussions: snapshot.discussions,
   }
 }
@@ -335,6 +339,22 @@ export function targetDriftSuffix(
 ): string {
   if (mrState !== 'opened' || target === undefined || resolvedBase === undefined || target === resolvedBase) return ''
   return `｜target 是 ${target}，依 issue milestone 現在算出的 base 是 ${resolvedBase}；要改 target 先問使用者`
+}
+
+const FOLLOWUP_MERGED_FALLBACK_HINT = 'review-triage 有收進後續票的項目：原 MR 已合併，開這張功能票的後續 RD 票，從 origin/main 切新任務接著做。'
+
+/**
+ * followup 節點 mrState 為 merged 時的提示文字：target 跟基準分支（review.resolvedBaseBranch，
+ * 跟 targetDriftSuffix 同一支 resolve-base-branch.sh 算出來）不一樣，代表這是 stacked MR，
+ * 合進的是上一棒的功能分支，改動還沒進基準分支，不能照字面從 origin/<target> 切。
+ * 兩個欄位有任一個沒存過（舊任務資料）就退回原本寫死 origin/main 的文案，不能讓舊資料壞掉。
+ */
+export function followupMergedHint(review: MissionReview | undefined): string {
+  const target = review?.targetBranch
+  const base = review?.resolvedBaseBranch
+  if (target === undefined || base === undefined) return FOLLOWUP_MERGED_FALLBACK_HINT
+  if (target === base || /^(main|master|rc\/.+)$/.test(target)) return `review-triage 有收進後續票的項目：原 MR 已合併，開這張功能票的後續 RD 票，從 origin/${target} 切新任務接著做。`
+  return `review-triage 有收進後續票的項目：MR 合進的是 ${target}，不是 ${base}；改動要等 ${target} 合進 ${base} 後才在 ${base} 上。後續票現在可以開，開工要等那時從 origin/${base} 切。`
 }
 
 /**

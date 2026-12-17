@@ -225,6 +225,11 @@ export type MissionReview = {
   remoteHead?: string
   // MR 描述「整體回歸：…（<SHA>）」那行記的 SHA，/mission-review 每次同步都重讀；push-fix 拿它比 localHead。
   descriptionRegressionSha?: string
+  // MR 的 target_branch，每次同步都重讀（不只開著的時候）；followup 節點合併後要分流提示用。
+  targetBranch?: string
+  // 跟 targetDriftSuffix 同一支 resolve-base-branch.sh 算出來的基準分支，合併後也要算；
+  // followup 節點靠它判斷合進的是不是基準分支本身。
+  resolvedBaseBranch?: string
   discussions: readonly ReviewDiscussion[]
 }
 

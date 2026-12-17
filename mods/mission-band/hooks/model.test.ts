@@ -1903,4 +1903,36 @@ describe('followup 提示依 MR 狀態分流', () => {
     expect(hint).toContain('origin/main')
     expect(hint).not.toContain('stacked')
   })
+
+  test('MR 已合併且 target 等於基準分支時，從實際的基準分支切，不寫死 main', () => {
+    if (followup === undefined) throw new Error('missing node')
+    const hint = resolveNodeHint(
+      followup,
+      mission({ stage: 3, review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'merged', targetBranch: 'rc/1.116.0', resolvedBaseBranch: 'rc/1.116.0' } }),
+    )
+    expect(hint).toContain('origin/rc/1.116.0')
+    expect(hint).not.toContain('origin/main')
+  })
+
+  test('stacked MR 合進上一棒功能分支時，講明還沒到基準分支、開工要等那邊先合進去', () => {
+    if (followup === undefined) throw new Error('missing node')
+    const hint = resolveNodeHint(
+      followup,
+      mission({
+        stage: 3,
+        review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'merged', targetBranch: 'feat_qr_handoff_confirm_page', resolvedBaseBranch: 'main' },
+      }),
+    )
+    expect(hint).toContain('MR 合進的是 feat_qr_handoff_confirm_page')
+    expect(hint).toContain('不是 main')
+    expect(hint).toContain('origin/main')
+    expect(hint).not.toContain('origin/feat_qr_handoff_confirm_page 切')
+  })
+
+  test('列給使用者之前要先查有沒有跟既有 issue 重複', () => {
+    if (followup === undefined) throw new Error('missing node')
+    const hint = resolveNodeHint(followup, mission({ stage: 3, review: { round: 1, roundStartedAt: 0, discussions: [], mrState: 'opened' } }))
+    expect(hint).toContain('先查有沒有重複')
+    expect(hint).toContain('已收進 #N')
+  })
 })

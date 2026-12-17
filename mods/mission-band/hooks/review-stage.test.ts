@@ -12,6 +12,7 @@ import {
   evaluatePushFixDoneWhen,
   evaluateReplyDoneWhen,
   evaluateReverifyDoneWhen,
+  followupMergedHint,
   glabReplyIsPost,
   latestMrIid,
   markDiscussionRepliedLocally,
@@ -265,6 +266,43 @@ describe('applyReviewSync', () => {
     const result = applyReviewSync(prev, snapshot(), 2000)
     expect(result.localHead).toBe('abc')
     expect(result.remoteHead).toBe('abc')
+  })
+
+  test('targetBranch／resolvedBaseBranch 整份覆蓋成這次同步算出來的值', () => {
+    const prev = review({ targetBranch: 'feat_a', resolvedBaseBranch: 'main' })
+    const result = applyReviewSync(prev, snapshot({ targetBranch: 'main', resolvedBaseBranch: 'main' }), 2000)
+    expect(result.targetBranch).toBe('main')
+    expect(result.resolvedBaseBranch).toBe('main')
+  })
+})
+
+describe('followupMergedHint', () => {
+  test('target 等於基準分支時，用實際的基準分支名稱切新任務，不寫死 main', () => {
+    const hint = followupMergedHint(review({ targetBranch: 'rc/1.116.0', resolvedBaseBranch: 'rc/1.116.0' }))
+    expect(hint).toContain('origin/rc/1.116.0')
+  })
+
+  test('target 是別的分支（stacked MR 合進上一棒功能分支）時，講明還沒到基準分支', () => {
+    const hint = followupMergedHint(review({ targetBranch: 'feat_qr_handoff_confirm_page', resolvedBaseBranch: 'main' }))
+    expect(hint).toContain('MR 合進的是 feat_qr_handoff_confirm_page')
+    expect(hint).toContain('不是 main')
+    expect(hint).toContain('origin/main')
+  })
+
+  test('target 是 main、基準是後來才建的 rc 分支時，照 target 切，不寫成要等 main 合進 rc', () => {
+    const hint = followupMergedHint(review({ targetBranch: 'main', resolvedBaseBranch: 'rc/1.116.0' }))
+    expect(hint).toContain('從 origin/main 切新任務')
+    expect(hint).not.toContain('不是 rc/1.116.0')
+  })
+
+  test('target 是別的 rc 分支時也照 target 切', () => {
+    const hint = followupMergedHint(review({ targetBranch: 'rc/1.115.1', resolvedBaseBranch: 'main' }))
+    expect(hint).toContain('從 origin/rc/1.115.1 切新任務')
+  })
+
+  test('沒存過 target／基準分支（舊任務）時退回原本寫死 origin/main 的文案', () => {
+    expect(followupMergedHint(review())).toContain('origin/main')
+    expect(followupMergedHint(undefined)).toContain('origin/main')
   })
 })
 

@@ -131,11 +131,19 @@ export async function syncReview($: EngineInterface, binding: string, now: numbe
     .map(raw => classifyDiscussion(raw as RawReviewDiscussion, selfUsername))
     .filter((d): d is NonNullable<ReturnType<typeof classifyDiscussion>> => d !== undefined)
 
+  // followup 節點合併後也要分流提示，所以不只 MR 還開著才算基準分支；查不到就退回上次存的值，
+  // 不要用 undefined 蓋掉已經查到過的快取（跟 maybeRefreshReviewHeads 查不到 git 不清空快取同一套原則）。
+  const issueIid = issueIidForMission(missionName, mission)
+  const resolvedBase = issueIid === undefined ? mission.review?.resolvedBaseBranch : (await resolvedBaseBranch($, ownProjectPath, issueIid, cwd)) ?? mission.review?.resolvedBaseBranch
+  const targetBranch = targetBranchFrom(mrJson) ?? mission.review?.targetBranch
+
   const snapshot: ReviewSyncSnapshot = {
     mrState,
     approved: approvedFrom(approvalsJson),
     selfUsername,
     descriptionRegressionSha: descriptionRegressionShaFrom(mrJson),
+    targetBranch,
+    resolvedBaseBranch: resolvedBase,
     discussions,
   }
 
@@ -159,9 +167,7 @@ export async function syncReview($: EngineInterface, binding: string, now: numbe
   const feedbackCount = discussions.filter(d => d.isFeedback).length
   const awaitingCount = discussions.filter(d => d.isFeedback && !d.resolved && !d.lastBySelf).length
   const closedSuffix = mrState === 'closed' ? `｜MR 已關閉沒合併，用 /mission-finish ${mission.name} --force 收尾` : ''
-  const issueIid = issueIidForMission(missionName, mission)
-  const resolvedBase = mrState === 'opened' && issueIid !== undefined ? await resolvedBaseBranch($, ownProjectPath, issueIid, cwd) : undefined
-  const driftSuffix = targetDriftSuffix(mrState, targetBranchFrom(mrJson), resolvedBase)
+  const driftSuffix = targetDriftSuffix(mrState, targetBranch, resolvedBase)
   const text = `MR ${mrState}｜${review.approved === true ? '已核准' : '未核准'}｜${feedbackCount} 則回饋討論｜${awaitingCount} 則待回｜第 ${review.round} 輪${closedSuffix}${driftSuffix}`
 
   await maybeRefreshReviewHeads($, binding)
