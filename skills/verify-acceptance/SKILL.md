@@ -16,7 +16,7 @@ background: false
 
 - 預設只跑結果是 `待驗`、`未過`、`受阻`、`待重驗` 的條目；`--all` 連 `通過` 的也重跑；`--only` 只跑指定的
 - 逐條跑完後接著做回歸入庫（Step 5）和整體回歸（Step 6）；`--no-regression` 跳過這兩步
-- `--regression-only` 只跑整體回歸、重記 SHA：rebase 之後條目不用重驗時用。跳過 Step 1、3、4、5 和 Before，條目結果沿用上一輪。跟 `--all`、`--only`、`--no-regression` 一起給就停下來回報「`--regression-only` 不能跟 <旗標> 一起用」，結束
+- `--regression-only` 只跑整體回歸、重記 SHA：rebase 或 merge 之後條目不用重驗時用。跳過 Step 1、3、4、5 和 Before，條目結果沿用上一輪。跟 `--all`、`--only`、`--no-regression` 一起給就停下來回報「`--regression-only` 不能跟 <旗標> 一起用」，結束
 - `--journeys <名稱,...>` 指定 Step 6 整體回歸要跑哪些。admin 寫 `~/.claude/skills/verify-admin/journeys/` 底下的檔名、不帶 `.json`（例：`case-status-panel`）。client 寫 `~/.claude/skills/verify-client/features/` 底下的檔名、不帶 `.md`，選了一份 feature 就跑它 Driving 段落的每一條指令。逗號分隔，`all` 代表全部。同一個名稱在 admin、client 都有時，要加前綴 `admin:`／`client:`，沒加就停下回報，結束。名稱找不到就停下回報「找不到 journey：<名稱>」並列出候選清單，結束。跟 `--no-regression` 一起給就停下回報「`--journeys` 不能跟 `--no-regression` 一起用」，結束。沒給 `--journeys`、清單有 `- 回歸名單：` 那行時，就沿用那份名單（format.md「回歸名單」）
 - 不 commit、不 push。驗收過程發現程式要改，回報給使用者，回實作階段修
 - `--branch`、`--target`、`--spec-ok`、`--rebase-ok`、`--shots-ok` 是回答停下來的問題用的，見 Step 0 第 3～5、7 點
@@ -56,21 +56,22 @@ background: false
    - 確定後把分支名寫進 meta `branch`
 4. **決定比較基準 `<baseRef>`**（改動前＝這個分支切出來的地方）：
    - 有 `--target` → `origin/<--target>`
-   - 這個分支有開著的 MR（`glab api "projects/:id/merge_requests?state=opened&source_branch=<分支>"`）→ `origin/<MR 的 target_branch>`，不管 branchType；feat 分支合進 `rc/*` 時拿預設分支比，會誤報落後、叫人 rebase 到錯的分支
+   - 這個分支有開著的 MR（`glab api "projects/:id/merge_requests?state=opened&source_branch=<分支>"`）→ `origin/<MR 的 target_branch>`，不管 branchType；feat 分支合進 `rc/*` 時拿預設分支比，會誤報落後、叫人同步到錯的分支
    - 都沒有、meta `branchType` 是 `fix`（hotfix，目標是 `rc/*`）→ 停下來回報「hotfix 要指定目標，請用 `--target rc/<版本>` 重跑」，結束
    - 其他 → `origin/<預設分支>`
    - `cd <wt> && git fetch origin`，算出分岔點 `<baseSha>`＝`git merge-base HEAD <baseRef>`。之後所有 diff 都用 `<baseSha>...HEAD`，Before 也跑在 `<baseSha>`
-   - `git rev-list --count HEAD..<baseRef>` 大於 0 → 提醒「分支落後 N 個 commit，建議先 rebase」，不擋（Before 用分岔點，不會混到別人的改動）
-   - 落後時再跑 `git merge-tree --write-tree <baseRef> HEAD > /dev/null; echo "exit=$?"`：exit 1 代表跟 `<baseRef>` 有衝突，合併前一定要 rebase、SHA 一定會變，記成 `needsRebase`（第 7 點和 Step 6 會用）。只落後、沒衝突不算，照現況推也行
+   - fetch 完跑 `~/.claude/scripts/push-precheck.sh <wt> <baseRef>; echo "exit=$?"`（它自己不 fetch）：
+     - exit 10（target 也改了這條分支動過的檔）→ `/push` 一定會要求同步，SHA 會變，現在拍的截圖和回歸都會作廢。沒有 `--rebase-ok` 就停下來，不管這輪是哪個模式，也不起 app：回報「target 改了同一批檔，要先同步再驗收」，附重疊檔、會衝突的檔和腳本「建議」那段的同步指令；確定要先驗就加 `--rebase-ok` 重跑。結束
+     - exit 0 但落後 N 顆 → 回報提醒「分支落後 N 顆 commit，沒有重疊檔，可以照驗」，繼續（Before 用分岔點，不會混到別人的改動）
+     - exit 2 → 轉述錯誤，結束
 5. **規格改過沒有**：meta `spec` 不是 null 時，spec 檔現在的 mtime（取到整秒）比 `specMtime` 新 → 沒有 `--spec-ok` 就停下來，回報「規格改過，清單可能沒跟上：先跑 /to-acceptance 更新；確定不用更新就加 `--spec-ok` 重跑」，結束
 6. **分支狀態**：
    - `~/.claude/skills/verify-admin/scripts/launch.sh`（client 換成 `verify-client`）不存在 → 截圖類先記成 `受阻｜使用者層沒有 verify-<app> skill`。`--regression-only` 不改條目，改寫 `整體回歸：受阻｜使用者層沒有 verify-<app> skill` 後結束
    - 未提交改動：`git status --porcelain --untracked-files=no` 有東西，或 `git status --porcelain -- apps packages` 有未追蹤檔 → 提醒驗收跑的是含未提交改動的版本
-7. **`--regression-only` 開跑前先擋五種情況**，都是停下來回報、結束，不起 app：
+7. **`--regression-only` 開跑前先擋四種情況**，都是停下來回報、結束，不起 app：
    - 第 6 點判斷 `<wt>` 有未提交改動 →「有未提交改動，SHA 記了也對不上實際跑的程式碼：請先 commit 再重跑」
    - 有條目結果不是 `通過`（`受阻` 而且 `驗不了時` 是 `可後補` 的不算），或有條目是 `回歸入庫：待寫` →「還有 AC-n 沒驗完或回歸沒入庫，先用預設模式跑」
    - 沒給 `--journeys`、清單也沒有 `回歸名單` →「請用 `--journeys` 指定要跑的回歸」，並附候選清單（格式見 Step 6）
-   - `needsRebase` 而且沒有 `--rebase-ok` →「分支跟 <baseRef> 有衝突，rebase 後 SHA 會變、這輪回歸會作廢：先 rebase 再跑；確定要先跑就加 `--rebase-ok`」
    - 截圖過期：沒有 `--shots-ok` 時，逐條找結果帶 `拍攝於 <SHA>`、而且 SHA 不是 HEAD 的條目，各跑一次 `cd <wt> && SHOT_APP=<meta app> ~/.claude/skills/_shared/acceptance/shot-check.sh <SHA> "$(git merge-base HEAD <baseRef>)"; echo "exit=$?"`（meta 沒有 `app` 或是 `both` 就拿掉 `SHOT_APP=<meta app>`）。任一條 exit 1、exit 2，或拍攝於寫著 `（有未提交改動）` → 全部跑完後一次列出這些條目和各自 CHANGED 的檔：「這幾條截圖拍在舊 SHA，之後分支改了上面的檔。要換的先用 `--only AC-n,…` 重拍，再跑回歸，不然重拍會把這輪回歸改回未跑；其餘確定可以沿用，就加 `--shots-ok`」。全部 exit 0 才往下
 8. **`.env` 先檢查**：依 meta `app`（`both` 就兩個都看），`<wt>/apps/<app>/.env` 不存在、而且這一輪有截圖類條目或要跑 Step 6 → 立刻停下來，回報「請你執行 `! cp <main>/apps/<app>/.env <wt>/apps/<app>/.env`，再重跑」，結束。不要先跑測試類條目再回頭，缺 `.env` 的那一輪幾乎都得整輪重跑
 9. **證據目錄**：`<main>/.claude/verify-evidence/<key>/`，沒有就建
@@ -242,8 +243,6 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
 
 **`<wt>` 有未提交改動（照 Step 0 第 6 點的判斷）→ 跳過這步**，清單維持 `整體回歸：未跑`，回報請使用者 commit 後再跑一次。記下的 SHA 必須是實際跑的程式碼。
 
-`needsRebase` 而且沒有 `--rebase-ok` → 也跳過這步，清單維持 `整體回歸：未跑`，回報請使用者 rebase 後用 `--regression-only` 跑（名單會沿用 `回歸名單`）。
-
 否則對 After 跑 `--journeys` 選到的項目；沒給 `--journeys` 就跑清單 `回歸名單` 那份。兩者都沒有時跳過這步，清單維持 `整體回歸：未跑`，Step 7 回報候選清單，請使用者用 `--regression-only --journeys <名稱,...>` 重跑。`--regression-only` 從 Step 2 的 After 直接跳到這裡。每條 journey／指令都用前景 Bash 跑完（帶 timeout，最長 600000），不要丟背景、也不要掛 Monitor 等通知：這個 skill 跑在 fork 裡，回合一結束就收不到結果，整體回歸會變成沒跑完、只能整輪重跑。
 
 - admin：`--journeys` 選到的 `~/.claude/skills/verify-admin/journeys/<名稱>.json` 每一份各跑一次，`--port` 換成 After 的。選到的 journey 對應的 features 檔若有標成「預期失敗」的變體（例：`--role sales` 驗無權限），也一起跑，照它寫的指令跑，結果符合它寫的預期就算過
@@ -269,8 +268,8 @@ Before 跑在 baseline worktree `<base>`＝`<main>/.claude/worktrees/verify-base
   - 後補（`可後補｜<X>`）：在等什麼 → `逐條結果`；到時要做的事（含 `AC-n-cmd.txt` 的指令）→ `你要做的事` 的「條件到了再做（不擋 push）」組
   - 回歸入庫改了哪些檔 → `補充`
   - `<wt>` 有未提交改動 → `你要做的事`：commit 後再跑一次
-  - 整體回歸跑了哪幾份、結果、SHA → `整體回歸`；沒跑時附候選清單和可照抄的 `--regression-only --journeys <名稱,...>` → `你要做的事`；因 `needsRebase` 跳過的寫明「先 rebase」
-- `--regression-only`：`整體回歸` 那行後面接一句「條目結果沿用上一輪；rebase 帶進的改動會影響某條的話，改用預設模式重跑那幾條（`--only AC-n`）」
+  - 整體回歸跑了哪幾份、結果、SHA → `整體回歸`；沒跑時附候選清單和可照抄的 `--regression-only --journeys <名稱,...>` → `你要做的事`
+- `--regression-only`：`整體回歸` 那行後面接一句「條目結果沿用上一輪；同步帶進的改動會影響某條的話，改用預設模式重跑那幾條（`--only AC-n`）」
 - 整體回歸通過、分支已經有開著的 MR 時，`你要做的事` 加一項「同步 MR 描述（主對話可代跑）」並附這行：`~/.claude/scripts/gitlab/mr-evidence-sync.sh "<GitLab 專案路徑，例：fugle/brokerage-service-development/r-securities/rsc-frontend>" <MR 號> --acceptance <清單絕對路徑> --only regression`（品質關卡也重跑過就改帶 `--summary <summary.txt>`、拿掉 `--only regression`）。exit 4 或描述其他段落也過時了，才改用 fe-mr-generator 重產
 - 這一輪有拍 After 截圖的條目、而且分支已經有開著的 MR 時，`你要做的事` 再加一項「換掉 MR 描述裡的舊截圖（主對話可代跑，先看 `--dry-run` 會換哪些）」並附這行：`~/.claude/scripts/gitlab/mr-upload-evidence.sh "<GitLab 專案路徑>" <MR 號> --refresh --acceptance <清單絕對路徑> --only <這輪重拍的 AC 編號,…> --dry-run`
 - 以下三種都要使用者決定，放 `你要做的事`、附推薦：Step 3 在使用者層新增但沒進回歸入庫的檔（例：條目未過時新增的 client 情境）留不留；Before 跟「改動前」描述對不上的條目，附改寫好的句子；`推測：` 已被 Before 證實、建議拿掉的條目
