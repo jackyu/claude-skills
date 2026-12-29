@@ -826,7 +826,7 @@
         <tr><td><code>grill-with-docs</code></td><td>打 /grill-with-docs，把需求問到能拿來驗收</td><td>偵測到打過這個 skill</td><td>必做；沒做完會擋 /mission-next，真的不需要可 <code>/mission-skip grill-with-docs 理由</code></td></tr>
         <tr><td><code>approach</code></td><td>打 /approach，檢查要用套件還是手寫、放哪裡、介面形狀、從哪裡開始</td><td>偵測到打過這個 skill</td><td>必做；沒做完會擋 /mission-next，真的不需要可 <code>/mission-skip approach 理由</code></td></tr>
         <tr><td><code>prototype</code>（選用）</td><td>有要做的設計決定才做 prototype</td><td>打過 /prototype，或讀過它的 playbook</td><td>選用節點：沒碰過不會擋路，也可以 <code>/mission-skip prototype 理由</code></td></tr>
-        <tr><td><code>to-spec</code></td><td>在同一段對話打 /to-spec，把討論整理成規格草稿（先放 scratchpad）</td><td>偵測到打過</td><td>必做；沒做完會擋 /mission-next，真的不需要可 <code>/mission-skip to-spec 理由</code></td></tr>
+        <tr><td><code>to-spec</code></td><td>在同一段對話打 /to-spec，把討論整理成規格草稿（先放 scratchpad）；寫不出出處的外部事實開頭加「待查證：」</td><td>偵測到打過</td><td>必做；沒做完會擋 /mission-next，真的不需要可 <code>/mission-skip to-spec 理由</code></td></tr>
         <tr><td><code>gitlab-issue</code></td><td>打 /gitlab-issue 把 spec 草稿嵌進 RD 票：已有 RD 票就更新描述，只有 PM 票就新開 RD 票並設 Ready to develop；拿到票號再把 spec 寫進 <code>.claude/specs/</code></td><td>偵測到打過</td><td>必做；任務名稱是 PM 票號的話用 <code>/mission-rename</code> 改成 RD 票號；舊任務不需要就 <code>/mission-skip gitlab-issue 理由</code></td></tr>
         <tr><td><code>to-acceptance</code></td><td>打 /to-acceptance 產生驗收清單</td><td>驗收清單檔存在</td><td>舊任務不需要就 <code>/mission-skip to-acceptance 理由</code></td></tr>
         <tr><td><code>to-tickets</code>（選用）</td><td>票數多才拆票；小票可以跳過</td><td>打過 /to-tickets</td><td>選用節點：沒碰過不會擋路</td></tr>
@@ -873,7 +873,7 @@
         <tr><td><code>followup</code>（選做）</td><td>有收進後續票的項目時，開這張功能票的後續 RD 票，從原分支切 stacked 分支開新任務、開 draft MR 接著做，不等原 MR 合併；原 MR 有修正就 merge 進來，不 rebase；後續 MR 一樣照「第一輪整支、修完只審修正」</td><td>選做節點，不擋流程；偵測不到完成，開好或確定不用都用 skip 收掉</td><td>沒有後續項目：<code>/mission-skip followup 理由</code></td></tr>
         <tr><td><code>review-triage</code></td><td>reviewer 有新留言：把還沒處理的留言照貼存成 finding 檔（標 note id），再打 /review-triage 判定，判完才修或回覆</td><td>每則還沒 resolved 的回饋討論，別人最後一則留言的 note id，都被某一份判定報告涵蓋；不同輪次各自判定不同的 note 也算，不限最新一份</td><td>自動視為跳過：沒有任何一則還沒 resolved 的回饋討論帶著別人的留言；band 會顯示最新一份報告的判定統計（例如「確認 2／待驗證 1」），有 ⚠ 代表判定報告標了「在修上一輪修法」，先停下來檢查前提</td></tr>
         <tr><td><code>verify-acceptance/overall</code> / <code>reverify</code>（顯示名跟驗收階段那個相同，但是不同節點）</td><td>改完 code 或 rebase 之後要重跑整體回歸</td><td>整體回歸狀態是「通過」，而且記的 SHA 等於目前 HEAD</td><td>自動視為跳過：從來沒有整體回歸紀錄，或驗收階段本來就 <code>/mission-skip overall-regression</code> 跳過了；一般不用手動跳</td></tr>
-        <tr><td><code>push-fix</code></td><td>本機跟遠端不一致就要 push；rebase 過要 force-push，自己用 <code>! git push --force-with-lease</code> 執行</td><td>遠端分支 SHA 等於本機 HEAD</td><td>必做（這個階段的節點不會直接擋 /mission-next，見下方備註）；真的不需要可 <code>/mission-skip push-fix 理由</code></td></tr>
+        <tr><td><code>push-fix</code></td><td>本機跟遠端不一致就要 push；rebase 過要 force-push，自己用 <code>! git push --force-with-lease</code> 執行</td><td>遠端分支 SHA 等於本機 HEAD；MR 合併後遠端分支已刪掉，就不比這項</td><td>必做（這個階段的節點不會直接擋 /mission-next，見下方備註）；真的不需要可 <code>/mission-skip push-fix 理由</code></td></tr>
         <tr><td><code>reply</code></td><td>逐則回覆或標 resolved；要用 glab api 發才算，貼在留言框不算</td><td>本輪回饋都已回覆或 resolved，或最後一則是自己；CI bot（<code>project_&lt;id&gt;_bot_…</code> 帳號或含 <code>&lt;!-- claude-review --&gt;</code>）開的串，沒有真人回覆就不算回饋</td><td>必做（這個階段的節點不會直接擋 /mission-next，見下方備註）；真的不需要可 <code>/mission-skip reply 理由</code></td></tr>
         <tr><td><code>approved</code></td><td>打 /mission-review 同步核准狀態</td><td>MR 已經 approved</td><td>必做（這個階段的節點不會直接擋 /mission-next，見下方備註）；真的不需要可 <code>/mission-skip approved 理由</code></td></tr>
       </tbody>

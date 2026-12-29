@@ -9,6 +9,20 @@ GitLab 版的 Pocock `pr`：Summary 圖、Evidence、Merge Danger 照 `pr` 的�
 
 MR 描述只放 reviewer 從 diff 讀不出來的東西：為什麼做、改動的形狀、證據、合併風險。逐項功能、解題過程不寫。
 
+## 先分流：重產，還是只改幾句
+
+- 新 MR，或改動的形狀、範圍變了 → 走下面的 Workflow
+- 既有描述只有幾句過期（上線順序、後端狀態、已解決的風險），其他段落仍然成立 → 走「只改既有描述的幾句」，不讀 diff、不載入 pr 規則
+- 只差「整體回歸」「品質關卡」兩行 → 用 `~/.claude/scripts/gitlab/mr-evidence-sync.sh`
+
+### 只改既有描述的幾句
+
+1. 抓目前的描述存成備份：`glab api "projects/<編碼路徑>/merge_requests/<iid>" | jq -r '.description' > <scratchpad>/mr-<iid>-before.md`。最後一行不是 `<!-- mr:fe-mr-generator -->` 就改走 Workflow 重產
+2. 用腳本逐句替換，另存 `mr-<iid>-after.md`：每個原句先確認剛好出現一次。新句子照「語氣與表達規範」寫，每個事實都要有查得到的出處；已解決的風險改寫成「已處理」並附 MR，不直接刪掉
+3. `diff` 兩份，只能差預期的那幾句；再跑 `python3 -I ~/.claude/scripts/gitlab/_html_tag_guard.py <after 檔>`，沒有輸出才算過
+4. 把 diff 給使用者看；使用者同意改這幾句後，用 `~/.claude/scripts/gitlab/mr-update.sh "<專案字面路徑>" <iid> --description "$(cat <after 檔>)"` 寫回，不帶 title、label、draft
+5. 重抓描述跟 after 檔比對，內容相同才算完成
+
 ## Workflow
 
 ### Step 1: 收集 Context

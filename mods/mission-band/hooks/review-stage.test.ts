@@ -625,6 +625,21 @@ describe('evaluatePushFixDoneWhen', () => {
     expect(result.detail).toBe('讀不到遠端分支')
   })
 
+  test('done when the MR is merged and the remote branch is gone', () => {
+    const m = mission({ review: review({ mrState: 'merged', localHead: 'abc', remoteHead: undefined }) })
+    expect(evaluatePushFixDoneWhen(m)).toEqual({ done: true })
+  })
+
+  test('not done when the MR is merged but the remote branch still exists at another commit', () => {
+    const m = mission({ review: review({ mrState: 'merged', localHead: 'abc', remoteHead: 'def' }) })
+    expect(evaluatePushFixDoneWhen(m)).toEqual({ done: false, detail: '還沒 push' })
+  })
+
+  test('not done when the MR is merged but its description still cites an older regression sha', () => {
+    const m = mission({ review: review({ mrState: 'merged', localHead: '2053c38219d7', remoteHead: undefined, descriptionRegressionSha: '68775d89c' }) })
+    expect(evaluatePushFixDoneWhen(m).done).toBe(false)
+  })
+
   test('not done when local and remote heads differ', () => {
     const result = evaluatePushFixDoneWhen(mission({ review: review({ localHead: 'abc', remoteHead: 'def' }) }))
     expect(result.done).toBe(false)

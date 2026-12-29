@@ -406,12 +406,14 @@ export function evaluateReplyDoneWhen(mission: Mission): DoneWhenResult {
 /**
  * push-fix：本機 HEAD 跟遠端分支 HEAD 一樣，而且 MR 描述記的整體回歸 SHA（有記的話）就是這個 HEAD，
  * 才算完成。修正 commit push 上去後描述沒跟著更新，合併時 Evidence 就是舊的。
+ * MR 合併後遠端分支通常已經刪掉，讀不到就不比 HEAD，只看描述記的 SHA。
  */
 export function evaluatePushFixDoneWhen(mission: Mission): DoneWhenResult {
-  const { localHead, remoteHead } = mission.review ?? {}
+  const { localHead, remoteHead, mrState } = mission.review ?? {}
   if (localHead === undefined) return { done: false }
-  if (remoteHead === undefined) return { done: false, detail: '讀不到遠端分支' }
-  if (localHead !== remoteHead) return { done: false, detail: '還沒 push' }
+  const branchRemovedByMerge = mrState === 'merged' && remoteHead === undefined
+  if (remoteHead === undefined && !branchRemovedByMerge) return { done: false, detail: '讀不到遠端分支' }
+  if (remoteHead !== undefined && localHead !== remoteHead) return { done: false, detail: '還沒 push' }
   const described = mission.review?.descriptionRegressionSha
   if (described !== undefined && !localHead.startsWith(described)) {
     return { done: false, detail: `MR 描述的整體回歸還是 ${described}，重跑整體回歸後用 /push 選 b 更新描述` }

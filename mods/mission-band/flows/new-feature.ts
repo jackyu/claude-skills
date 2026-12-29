@@ -33,7 +33,7 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
         {
           id: 'to-spec',
           matchSkill: 'to-spec',
-          hint: '在同一段對話輸入 /to-spec，把討論整理成 spec 草稿（先放 scratchpad，拿到 RD 票號再寫進 .claude/specs/spec-<iid>-<描述>.md）。要等之後發生某件事才成立的句子（另一張票先合併、開工時才確認的數字），開頭加「暫定：」，/push 凍結規格前會 grep 出來改寫',
+          hint: '在同一段對話輸入 /to-spec，把討論整理成 spec 草稿（先放 scratchpad，拿到 RD 票號再寫進 .claude/specs/spec-<iid>-<描述>.md）。要等之後發生某件事才成立的句子（另一張票先合併、開工時才確認的數字），開頭加「暫定：」，/push 凍結規格前會 grep 出來改寫。寫不出出處的外部事實（號碼格式、對方系統的限制、法規），開頭加「待查證：」，/to-acceptance 會逐句查出處',
         },
         {
           id: 'gitlab-issue',
@@ -197,7 +197,7 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
           matchSkill: 'review-triage',
           skipWhen: reviewTriageSkipReason,
           doneWhen: 'review-triage',
-          hint: 'reviewer 有新留言：請 Claude 把還沒處理的留言照貼存成 finding 檔（標 note id），再跑 /review-triage 判定，判完才修或回覆',
+          hint: 'reviewer 有新留言：請 Claude 把還沒處理的留言照貼存成 finding 檔（標 note id），再跑 /review-triage 判定，判完才修或回覆。規格有寫 PM 票時，判定前先跑 ~/.claude/scripts/gitlab/upstream-changes.sh 看後端 MR 有沒有新合併（用法見 /push 的「查上游有沒有變」），免得拿過期的規格去判',
         },
         {
           id: 'reverify',
