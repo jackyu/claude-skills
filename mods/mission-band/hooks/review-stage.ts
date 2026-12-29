@@ -442,6 +442,14 @@ export function reverifySkipReason(mission: Mission): string | undefined {
   return undefined
 }
 
+/** 整體回歸通過之後 commit 又變了：合併出去的內容沒有回歸證據，要重跑或寫理由跳過。 */
+export function isOverallRegressionOutdated(mission: Mission): boolean {
+  const overall = mission.acceptance?.overall
+  const localHead = mission.review?.localHead
+  if (overall?.status !== '通過' || overall.sha === undefined || localHead === undefined) return false
+  return shaDiffers(overall.sha, localHead)
+}
+
 /**
  * reverify：驗收清單記的整體回歸是不是「通過」，而且記的 sha 跟目前本機 HEAD 一樣——
  * 看現狀不看輪次，rebase／改完 code 之後 HEAD 變了就是沒重驗過，不管這個變動是哪一輪

@@ -180,20 +180,31 @@ export function pendingRequiredStates(nodes: readonly MissionFlowNode[], mission
 }
 
 /**
+ * 整體回歸略過之後又真的跑過，而且是在現在這顆 commit 通過：以實際結果為準，不再當成略過。
+ * 只認這兩種 doneWhen：regression-write 這類在沒有資料時也回 done，一起放行的話，被略過的
+ * 節點會變成「完成」。
+ */
+function passedAfterSkip(node: MissionFlowNode, mission: Mission, enteredAt: number): boolean {
+  if (node.doneWhen !== 'overall-regression' && node.doneWhen !== 'reverify') return false
+  return evaluateDoneWhenAny(node.doneWhen, mission, enteredAt).done
+}
+
+/**
  * 同一階段裡，一個節點「完成」的條件：
  * - 有 tracks 的節點（例如 code-review）：交給 tracksNodeStatus 判斷，不看後面的節點、也不看
  *   doneWhen——至少一條軌道跑過，其餘軌道跑過或被跳過才算完成。
  * - 有 doneWhen 的節點：交給 products.ts 的 evaluateDoneWhen 判斷，不看後面的節點。
  * - 其他節點：自己已經開始，且同階段更晚的節點也開始了，或更晚的節點全部已跳過／doneWhen 真的
  *   做完／是從沒開始過的 optional 節點（代表流程已經往後走，回頭看這個節點就算做完）。
- * 跳過的節點永遠是 skip，不會變 done。
+ * 跳過的節點是 skip，不會變 done；唯一的例外是整體回歸（見 passedAfterSkip）。
  */
 export function nodeStates(flowNodes: readonly MissionFlowNode[], mission: Mission): NodeState[] {
   const nodes = flowNodes.map(node => withRequiredWhenApplied(node, mission))
   const enteredAt = stageEnteredAt(mission, mission.stage)
   // 自動跳過（skipWhen 回傳原因）跟使用者打 /mission-skip 顯示方式完全一樣，只是原因文字
   // 的來源不同：explicit 用 mission.skips 記的那句，derived 用 skipWhen 現場算出來的。
-  const isSkipped = (node: MissionFlowNode): boolean => node.id in mission.skips || node.skipWhen?.(mission) !== undefined
+  const isSkipped = (node: MissionFlowNode): boolean =>
+    (node.id in mission.skips || node.skipWhen?.(mission) !== undefined) && !passedAfterSkip(node, mission, enteredAt)
   const skipReason = (node: MissionFlowNode): string | undefined => mission.skips[node.id] ?? node.skipWhen?.(mission)
 
   const started = nodes.map(node => {

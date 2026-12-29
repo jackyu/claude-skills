@@ -1,4 +1,4 @@
-import { followupMergedHint, latestMrIid, reverifySkipReason } from '../hooks/review-stage'
+import { followupMergedHint, isOverallRegressionOutdated, latestMrIid, reverifySkipReason } from '../hooks/review-stage'
 import { hasDefensiveFindings, reviewTriageSkipReason } from '../hooks/review-triage'
 import type { MissionFlow } from '../types'
 
@@ -16,7 +16,7 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
         {
           id: 'grill-with-docs',
           matchSkill: 'grill-with-docs',
-          hint: '請輸入 /grill-with-docs，把需求問到能拿來驗收',
+          hint: '請輸入 /grill-with-docs，把需求問到能拿來驗收；開問前先用票標題關鍵字搜開啟中的 issue，撞題的列給使用者決定',
         },
         {
           id: 'approach',
@@ -124,7 +124,7 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
           doneWhen: 'acceptance-run',
           hint: mission =>
             mission.acceptance?.exists === true
-              ? '輸入 /verify-acceptance 逐條驗收'
+              ? '先跑 push-precheck.sh 看要不要同步 main（exit 10 就先同步），再輸入 /verify-acceptance 逐條驗收'
               : '先跑 /to-acceptance，再跑 /verify-acceptance；舊任務不需要就 /mission-skip acceptance-run <理由>',
         },
         {
@@ -203,8 +203,9 @@ export const NEW_FEATURE_FLOW: MissionFlow = {
           id: 'reverify',
           label: 'verify-acceptance/overall',
           skipWhen: reverifySkipReason,
+          requiredWhen: isOverallRegressionOutdated,
           doneWhen: 'reverify',
-          hint: '改完 code 或 rebase 之後，要重跑 /verify-acceptance 的整體回歸',
+          hint: '改完 code、rebase 或同步 main 之後，要重跑 /verify-acceptance 的整體回歸；MR 已合併也一樣，不重跑就 /mission-skip verify-acceptance/overall <理由>',
         },
         {
           id: 'push-fix',

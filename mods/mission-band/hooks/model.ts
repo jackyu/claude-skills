@@ -259,6 +259,8 @@ function legacyTrackFor(stage: MissionStage, legacyId: string): { nodeId: NodeId
   return undefined
 }
 
+const REVERIFY_ID: NodeId = 'reverify'
+
 export type SkipKeyResolution = { key: string } | { error: string }
 
 /**
@@ -334,8 +336,12 @@ export function nextStage(missions: Missions, binding: string, flow: MissionFlow
     }
     const pendingRequired = pendingRequiredStates(stage.nodes, mission)
     if (pendingRequired.length > 0) {
-      const list = pendingRequired.map(s => s.node.id).join('、')
-      return { ok: false, text: `MR 已合併，但還要處理 ${list}：開好後續票或確定不用，都打 /mission-skip ${list} <理由>，再跑 /mission-next` }
+      const todo = pendingRequired.map(({ node }) => {
+        const name = node.label ?? node.id
+        const action = node.id === REVERIFY_ID ? 'commit 變了，重跑整體回歸，或確定不用就' : '開好後續票或確定不用，都'
+        return `${name}：${action}打 /mission-skip ${name} <理由>`
+      })
+      return { ok: false, text: `MR 已合併，但還要處理 ${todo.join('；')}，再跑 /mission-next` }
     }
     freezeSpecNotice = freezeSpecPendingNotice(stage, mission)
   } else {

@@ -50,6 +50,16 @@ describe('progressText', () => {
     expect(text).toContain('- interrogate（選用）：還沒開始')
   })
 
+  test('整體回歸略過後又通過：完成那行寫 ✓，不寫已跳過', () => {
+    const text = progressText(NEW_FEATURE_FLOW, mission({
+      stage: VERIFY,
+      skips: { 'overall-regression': '略過' },
+      acceptance: { exists: true, overall: { status: '通過', sha: 'aaaaaaa1' }, overallStale: false, readAt: 0 },
+    }))
+    expect(text).toContain('verify-acceptance/overall ✓')
+    expect(text).not.toContain('verify-acceptance/overall 已跳過')
+  })
+
   test('moves done and skipped nodes to the finished line', () => {
     const m = mission({
       stage: VERIFY,

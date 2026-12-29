@@ -29,7 +29,7 @@ describe('bandPlan width', () => {
     // 故意把寬度設得比整行字數還窄，確認 model 層沒有用字元數裁切。
     const plan = bandPlan(mission(), NEW_FEATURE_FLOW, 10, 10, undefined)
     if (plan.mode !== 'narrow') throw new Error('unreachable')
-    expect(plan.line).toBe('demo｜開始 0/8｜請輸入 /grill-with-docs，把需求問到能拿來驗收')
+    expect(plan.line).toBe('demo｜開始 0/8｜請輸入 /grill-with-docs，把需求問到能拿來驗收；開問前先用票標題關鍵字搜開啟中的 issue，撞題的列給使用者決定')
   })
 
   test('59 columns is still narrow, 60 is steps-only', () => {
@@ -784,7 +784,7 @@ describe('bandPlan verify stage sample (requested for the report)', () => {
       },
       { key: 'blast-radius', segments: [{ text: '○', dim: true, width: 2 }, { text: 'blast-radius', dim: true }] },
     ])
-    expect(plan.next).toEqual({ key: 'next', segments: [{ text: '下一步：輸入 /verify-acceptance 逐條驗收' }] })
+    expect(plan.next).toEqual({ key: 'next', segments: [{ text: '下一步：先跑 push-precheck.sh 看要不要同步 main（exit 10 就先同步），再輸入 /verify-acceptance 逐條驗收' }] })
   })
 })
 

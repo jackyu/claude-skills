@@ -586,6 +586,28 @@ describe('nodeStates', () => {
       expect(states[regressionWriteIndex]?.status).toBe('done')
       expect(states[overallRegressionIndex]?.status).toBe('not-started')
     })
+
+    const skippedOverall = (acceptance: Partial<NonNullable<Mission['acceptance']>>) =>
+      nodeStates(verifyNodes, mission({
+        stage: 2,
+        skips: { 'overall-regression': '略過' },
+        acceptance: { exists: true, readAt: 0, ...acceptance },
+      }))[overallRegressionIndex]?.status
+
+    test('整體回歸略過之後又跑了而且通過：顯示完成，不再顯示已跳過', () => {
+      expect(skippedOverall({ overall: { status: '通過', sha: 'aaaaaaa1' }, overallStale: false })).toBe('done')
+    })
+
+    test('整體回歸略過，之後通過的那次 commit 已經變了，或根本沒過：照樣是已跳過', () => {
+      expect(skippedOverall({ overall: { status: '通過', sha: 'aaaaaaa1' }, overallStale: true })).toBe('skip')
+      expect(skippedOverall({ overall: { status: '未過' } })).toBe('skip')
+      expect(skippedOverall({ overall: { status: '未跑' } })).toBe('skip')
+    })
+
+    test('其他節點略過後就算條件剛好成立，也還是已跳過', () => {
+      const m = mission({ stage: 2, skips: { 'regression-write': '不用寫' }, acceptance: { exists: true, readAt: 0 } })
+      expect(nodeStates(verifyNodes, m)[regressionWriteIndex]?.status).toBe('skip')
+    })
   })
 })
 
@@ -689,7 +711,7 @@ describe('nextStepHint', () => {
     expect(nextStepHint(NEW_FEATURE_FLOW, withoutChecklist)).toBe('先跑 /to-acceptance，再跑 /verify-acceptance；舊任務不需要就 /mission-skip acceptance-run <理由>')
 
     const withChecklist = mission({ stage: 2, acceptance: { exists: true, readAt: 0 } })
-    expect(nextStepHint(NEW_FEATURE_FLOW, withChecklist)).toBe('輸入 /verify-acceptance 逐條驗收')
+    expect(nextStepHint(NEW_FEATURE_FLOW, withChecklist)).toBe('先跑 push-precheck.sh 看要不要同步 main（exit 10 就先同步），再輸入 /verify-acceptance 逐條驗收')
   })
 
   // overall-regression 跟 acceptance-run 不一樣：沒有驗收清單一樣擋著（不能靠「沒資料
@@ -1445,7 +1467,7 @@ describe('nextStage', () => {
       const reverify = states.find(s => s.node.id === 'reverify')
       expect(reverify?.status).not.toBe('skip')
       expect(reverify?.status).not.toBe('done')
-      expect(resolveNodeHint(reverify!.node, m)).toBe('改完 code 或 rebase 之後，要重跑 /verify-acceptance 的整體回歸')
+      expect(resolveNodeHint(reverify!.node, m)).toBe('改完 code、rebase 或同步 main 之後，要重跑 /verify-acceptance 的整體回歸；MR 已合併也一樣，不重跑就 /mission-skip verify-acceptance/overall <理由>')
     })
   })
 
@@ -1475,6 +1497,59 @@ describe('nextStage', () => {
     const outcome = nextStage(missions, '/repo', NEW_FEATURE_FLOW, 1000, false)
     expect(outcome.ok).toBe(false)
     if (!outcome.ok) expect(outcome.text).toContain('--force')
+  })
+
+  describe('整體回歸過期時，MR 合併了也不能直接收尾', () => {
+    const reviewNodes = NEW_FEATURE_FLOW.stages[3]?.nodes ?? []
+    const merged = (localHead: string, skips: Record<string, string> = {}, status: '通過' | '未過' = '通過') =>
+      mission({
+        stage: 3,
+        skips,
+        acceptance: { exists: true, overall: { status, sha: 'aaaaaaa1' }, readAt: 0 },
+        review: { round: 1, roundStartedAt: 0, lastSyncAt: 1, discussions: [], mrState: 'merged', approved: true, localHead, remoteHead: localHead },
+      })
+    const advance = (m: Mission) => nextStage({ demo: m }, '/repo', NEW_FEATURE_FLOW, 1000, false)
+
+    test('回歸之後 commit 變了：擋下，並講清楚要重跑或寫理由跳過', () => {
+      const m = merged('bbbbbbb2')
+      const result = advance(m)
+      expect(result.ok).toBe(false)
+      expect(result.text).toContain('重跑整體回歸')
+      expect(result.text).toContain('/mission-skip verify-acceptance/overall <理由>')
+      expect(result.text).not.toContain('後續票')
+      expect(nextStepHint(NEW_FEATURE_FLOW, m)).toContain('verify-acceptance/overall')
+    })
+
+    test('回歸就是在現在這顆 commit 跑的：放行', () => {
+      expect(advance(merged('aaaaaaa1')).ok).toBe(true)
+    })
+
+    test('寫理由跳過之後放行', () => {
+      expect(advance(merged('bbbbbbb2', { reverify: '只同步 main，沒動到這幾頁' })).ok).toBe(true)
+    })
+
+    test('驗收階段就跳過整體回歸的任務不受影響', () => {
+      expect(advance(merged('bbbbbbb2', { 'overall-regression': '純文件' })).ok).toBe(true)
+    })
+
+    test('略過之後整體回歸又在現在這顆 commit 通過：reverify 顯示完成', () => {
+      const skipRecords: Record<string, string>[] = [{ 'overall-regression': '略過' }, { reverify: '略過' }]
+      for (const skips of skipRecords) {
+        const state = nodeStates(reviewNodes, merged('aaaaaaa1', skips)).find(s => s.node.id === 'reverify')
+        expect(state?.status).toBe('done')
+        expect(state?.detail).toBeUndefined()
+      }
+    })
+
+    test('略過之後通過的那次不是現在這顆 commit：reverify 照樣是已跳過', () => {
+      const state = nodeStates(reviewNodes, merged('bbbbbbb2', { 'overall-regression': '略過' })).find(s => s.node.id === 'reverify')
+      expect(state?.status).toBe('skip')
+    })
+
+    test('還沒合併時，這個節點照舊顯示成還沒開始', () => {
+      const state = nodeStates(reviewNodes, merged('bbbbbbb2')).find(s => s.node.id === 'reverify')
+      expect(state?.status).toBe('not-started')
+    })
   })
 
   test('review stage: advances to finish once mrState is merged, regardless of node states', () => {

@@ -339,7 +339,7 @@ test('the band draws tabs, steps and the next-step row at steps-only width, the 
   // 不加頭尾錨點會比對到那邊去。
   expect((await ui.find({ type: 'Text', text: /^○$/ }))?.text).toBe('○')
   expect((await ui.find({ type: 'Text', text: 'grill-with-docs' }))?.text).toBe('grill-with-docs')
-  expect((await ui.find({ type: 'Text', text: /^下一步/ }))?.text).toBe('下一步：請輸入 /grill-with-docs，把需求問到能拿來驗收')
+  expect((await ui.find({ type: 'Text', text: /^下一步/ }))?.text).toBe('下一步：請輸入 /grill-with-docs，把需求問到能拿來驗收；開問前先用票標題關鍵字搜開啟中的 issue，撞題的列給使用者決定')
   expect(await ui.find({ type: 'Text', text: '資產' })).toBeUndefined()
   // steps-only（沒有旁邊的資產框要分寬度）：步驟框滿版，不限制寬度。
   const stepsOnlyBoxes = await ui.findAll({ type: 'Box' })
