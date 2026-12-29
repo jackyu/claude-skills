@@ -58,7 +58,7 @@ claude plugin validate .    # 引擎會拒絕的寫法
 bash scripts/check.sh       # 型別檢查（tsc）加單元測試，最後印 tsc=<n> test=<n>
 ```
 
-型別檢查要先載入過一次 mod，`.claude-plugin/types/` 才會產生。
+型別檢查要先載入過一次 mod，`.claude-plugin/types/` 才會產生。`tsconfig.json` 的 `types` 刻意不列 `claude-code-mcp`：它照本機裝的 MCP 工具產生，工具一多 `tool.call` 的型別會展開過深（TS2589）。之後要攔 MCP 工具再加回來。
 
 - `.claude-plugin/types/` 是引擎產生的型別，不進版控
 - 改流程或指令時，同步改 `docs/guide.html`
